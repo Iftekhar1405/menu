@@ -14,6 +14,12 @@ export type Submission =
 
 export interface PrinterPort {
   submit(bytes: Uint8Array, title: string): Promise<Submission>;
+  /**
+   * What became of a queued ticket. Asked about once a second, but not
+   * reliably so: a finished job and a deleted one both just vanish from a
+   * system queue, so the port must watch the queue itself from the moment it
+   * submits, and answer "done" only for a job it saw finish.
+   */
   check(ref: string): Promise<"waiting" | "done" | "removed">;
   /** True only when it is certain the ticket will not come out later. */
   cancel(ref: string): Promise<boolean>;

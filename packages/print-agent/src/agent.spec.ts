@@ -234,6 +234,27 @@ describe("a ticket stuck in the system's queue", () => {
     expect(r.printer.submitted).toHaveLength(1);
   });
 
+  it("is still a problem after the app is restarted, which is what people try", async () => {
+    await r.run(30_000);
+    r.statuses = [];
+    await r.restart(); await r.run(60_000);
+    expect(r.status).toBe("printer-problem");
+    expect(r.server.states.at(-1)).toBe("not-responding");
+    expect(r.server.said("1")).toEqual(["queued"]);
+  });
+
+  it.each(["reached", "offline"])("is looked at every second, however long it is stuck (server %s)", async (how) => {
+    await r.run(30_000);
+    if (how === "offline") r.server.fail = { jobs: "offline" };
+    let looks = 0;
+    const check = r.printer.check.bind(r.printer);
+    r.printer.check = async () => { looks++; return check(); };
+    const asked = r.server.states.length;
+    await r.run(20_000);
+    expect(looks).toBeGreaterThanOrEqual(19);
+    expect(r.server.states.length - asked).toBeLessThanOrEqual(5);
+  });
+
   it("lets the rest through once it prints", async () => {
     await r.run(60_000);
     r.printer.queue = "done"; await r.run(5_000);

@@ -43,6 +43,8 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
   let woken = false;
   let sleeping: { cancel(): void } | null = null;
 
+  /** While a ticket is stuck, the queue is looked at more often than the server. */
+  let askServerAt = 0;
   let printerTrouble: string | null = null;
   let listening = false;
   let topic: string | null = null;
@@ -201,8 +203,10 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
     }
     const waited = clock.now() - e.since!;
     if (waited < STUCK_MS) return Math.min(QUEUE_LOOK_MS, STUCK_MS - waited);
-    if (!e.toldQueued) {
-      printerTrouble = "The printer is not responding";
+    // Every time, not only the first: after a restart it is still stuck.
+    printerTrouble = "The printer is not responding";
+    if (!e.toldQueued && clock.now() >= askServerAt) {
+      askServerAt = clock.now() + POLL_MS;
       on.ticket({ ...e.row, error: printerTrouble, status: "queued" });
       status("printer-problem", printerTrouble);
       const refused = await ask(() =>
@@ -234,14 +238,18 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
   }
 
   /** One look for work. Returns how long to wait before the next. */
-  async function pass(): Promise<number> {
-    const told = await tellServer();
-
+  async function pass(sought: boolean): Promise<number> {
+    // Before anything that needs the server, which may not be there.
     const queued = journal.all().find((e) => e.state === "queued");
     if (queued) {
       const wait = await watchQueue(queued);
       if (wait !== "stuck") return wait;
+      const early = askServerAt - clock.now();
+      if (early > 0 && !sought) return Math.min(QUEUE_LOOK_MS, early);
+      askServerAt = clock.now() + POLL_MS;
     }
+
+    const told = await tellServer();
 
     const jobs = await ask(() => api.jobs(printerTrouble ? "not-responding" : "ready"));
     on.jobs?.(jobs);
@@ -262,7 +270,7 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
         }
       }
       // Nothing else is sent meanwhile: it would all burst out together.
-      return POLL_MS;
+      return QUEUE_LOOK_MS;
     }
 
     for (const row of jobs.unreported) {
@@ -298,9 +306,10 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
   async function loop() {
     while (!stopped) {
       let wait: number;
+      const sought = woken;
       woken = false;
       try {
-        wait = await pass();
+        wait = await pass(sought);
       } catch (err) {
         if (err instanceof Unpaired) {
           stopped = true;
@@ -311,7 +320,8 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
         // Not reached is one thing; this PC failing to do its part another.
         if (err instanceof LocalError) status("printer-problem", err.message);
         else status("offline");
-        wait = POLL_MS;
+        const stuck = journal.all().some((e) => e.state === "queued");
+        wait = stuck ? QUEUE_LOOK_MS : POLL_MS;
       }
       if (wait <= 0 || woken || stopped) continue;
       const nap = clock.sleep(wait);
