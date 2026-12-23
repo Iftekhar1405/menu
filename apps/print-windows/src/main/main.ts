@@ -19,17 +19,25 @@ import { httpApi, nodeClock, pair } from "@menu/print-agent/node";
 import { AppError, createController, type Alert } from "../app/controller";
 import { createLog } from "../app/log";
 import { createStore } from "../app/store";
+import { mayCheck } from "../app/update-policy";
 import type { Answer, Shown } from "../bridge";
 import { startSpool, type ChildLike } from "../spool/port";
 import { explain, say, text, type Lang } from "../ui/text";
 import { startGuard } from "./guard";
 import { createTray } from "./tray";
+import { startUpdates } from "./updates";
 
 /** Baked in by build.mjs, so that nothing on the PC can point it elsewhere. */
 declare const API_URL: string;
+/** Whether this build carries our certificate, and so can check an update's. */
+declare const SIGNED: boolean;
 
 const PAGE = join(__dirname, "ui", "index.html");
 const HIDDEN = "--hidden";
+/** Given by the installer when it opens the app after an update. */
+const UPDATED = "--updated";
+/** Its name among the programs that start with Windows. The uninstaller knows it too. */
+const STARTUP_NAME = "supermenu KOT Printer";
 /** How long quitting waits for a ticket that is half way. */
 const GOODBYE_MS = 5_000;
 
@@ -63,13 +71,14 @@ async function run() {
     encrypt: (s) => safeStorage.encryptString(s),
     decrypt: (b) => safeStorage.decryptString(b),
   });
-  const chosen = (await store.config()).language;
-  let lang: Lang = chosen ?? (app.getPreferredSystemLanguages()[0]?.startsWith("hi") ? "hi" : "en");
+  const config = await store.config();
+  let lang: Lang = config.language ?? (app.getPreferredSystemLanguages()[0]?.startsWith("hi") ? "hi" : "en");
 
   const spool = startSpool(worker);
   let quitting = false;
   let window: BrowserWindow | null = null;
   let awake: number | null = null;
+  let updates: ReturnType<typeof startUpdates> | null = null;
 
   const guard = startGuard({
     script: join(__dirname, "guard.js"),
@@ -82,7 +91,7 @@ async function run() {
     {
       server: {
         pair: (input) => pair(API_URL, input),
-        api: (token) => httpApi(API_URL, token, app.getVersion()),
+        api: (token) => httpApi(API_URL, token, app.getVersion(), () => updates?.waiting() ?? null),
       },
       store,
       spool,
@@ -233,8 +242,27 @@ async function run() {
   app.on("second-instance", open);
   powerMonitor.on("resume", () => controller.resumed());
 
-  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true, args: [HIDDEN] });
+  if (app.isPackaged) {
+    // Once. After that it is the shop's to switch off, in Task Manager.
+    const known = app.getLoginItemSettings().launchItems.some((i) => i.name === STARTUP_NAME);
+    if (!known) app.setLoginItemSettings({ openAtLogin: true, name: STARTUP_NAME, args: [HIDDEN] });
+  }
 
   await controller.start();
-  if (!process.argv.includes(HIDDEN)) open();
+  if (!process.argv.includes(HIDDEN) && !process.argv.includes(UPDATED)) open();
+
+  if (mayCheck({ packaged: app.isPackaged, signed: SIGNED, channel: config.channel })) {
+    updates = startUpdates({
+      preReleases: config.channel === "test",
+      idleSince: () => controller.idleSince(),
+      now: () => nodeClock.monotonic(),
+      log,
+      async finish() {
+        quitting = true;
+        guard.goodbye();
+        await controller.stop();
+        spool.close();
+      },
+    });
+  }
 }

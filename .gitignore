@@ -27,3 +27,4 @@ apps/web/e2e/shots/
 apps/print-windows/e2e/shots/
 apps/web/test-results/
 apps/api/.uploads/
+apps/print-windows/release/

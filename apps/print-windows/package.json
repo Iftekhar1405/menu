@@ -8,22 +8,23 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "node build.mjs",
+    "build:installer": "node build.mjs --release && electron-builder --config electron-builder.config.cjs --publish never",
     "electron:install": "node node_modules/electron/install.js",
     "start": "node build.mjs && electron .",
     "e2e": "node build.mjs && playwright test",
     "lint": "tsc --noEmit",
     "test": "vitest run"
   },
-  "dependencies": {
+  "devDependencies": {
     "@menu/print-agent": "workspace:*",
     "@menu/shared": "workspace:*",
-    "koffi": "3.5.1"
-  },
-  "devDependencies": {
     "@playwright/test": "^1.62.1",
     "@types/node": "^22.20.1",
     "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
     "esbuild": "0.28.2",
+    "koffi": "3.5.1",
     "tsx": "^4.23.13",
     "typescript": "^5.9.3",
     "vitest": "^2.1.9"

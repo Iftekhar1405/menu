@@ -69,11 +69,11 @@ describe("storage in a file", () => {
 
 describe("the server over http", () => {
   let server: Server; let base: string;
-  let answer: { status: number; body: string }; let seen: { url: string; auth?: string; version?: string }[];
+  let answer: { status: number; body: string }; let seen: { url: string; auth?: string; version?: string; update?: string }[];
   beforeEach(async () => {
     seen = [];
     server = createServer((req, res) => {
-      seen.push({ url: `${req.method} ${req.url}`, auth: req.headers.authorization, version: req.headers["x-app-version"] as string });
+      seen.push({ url: `${req.method} ${req.url}`, auth: req.headers.authorization, version: req.headers["x-app-version"] as string, update: req.headers["x-update-version"] as string | undefined });
       res.writeHead(answer.status, { "content-type": "application/json" }).end(answer.body);
     });
     await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
@@ -87,6 +87,16 @@ describe("the server over http", () => {
     answer = { status: 200, body: "{}" };
     await api().jobs("ready");
     expect(seen).toEqual([{ url: "GET /print-agent/v1/jobs", auth: "Bearer secret", version: "0.1.0" }]);
+  });
+
+  it("says which update is waiting, once there is one", async () => {
+    answer = { status: 200, body: "{}" };
+    let waiting: string | null = null;
+    const a = httpApi(base, "secret", "0.1.0", () => waiting);
+    await a.jobs("ready");
+    waiting = "0.2.0";
+    await a.jobs("ready");
+    expect(seen.map((x) => x.update)).toEqual([undefined, "0.2.0"]);
   });
 
   it("passes on a refusal from our server", async () => {

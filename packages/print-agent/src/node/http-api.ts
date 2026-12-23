@@ -46,11 +46,24 @@ export function pair(baseUrl: string, input: PairInput): Promise<PairResponse> {
   return call(baseUrl, "POST", "pair", {}, input);
 }
 
-export function httpApi(baseUrl: string, token: string, appVersion: string): HttpApi {
+/** `updateWaiting`: a newer version, downloaded and not yet installed. */
+export function httpApi(
+  baseUrl: string,
+  token: string,
+  appVersion: string,
+  updateWaiting: () => string | null = () => null,
+): HttpApi {
   const who = { authorization: `Bearer ${token}`, "x-app-version": appVersion };
   const post = <T>(path: string, body?: unknown) => call<T>(baseUrl, "POST", path, who, body);
   return {
-    jobs: (state) => call(baseUrl, "GET", "jobs", { ...who, "x-printer-state": state }),
+    jobs(state) {
+      const update = updateWaiting();
+      return call(baseUrl, "GET", "jobs", {
+        ...who,
+        "x-printer-state": state,
+        ...(update ? { "x-update-version": update } : {}),
+      });
+    },
     claim: (eventId) => post("claims", { eventId }),
     report: (receiptId, result) => post(`claims/${encodeURIComponent(receiptId)}/result`, result),
     printAgain: (eventId) => post("print-again", { eventId }),
