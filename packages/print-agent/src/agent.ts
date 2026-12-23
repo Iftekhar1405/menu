@@ -18,7 +18,7 @@ const RETRY_MS = [10_000, 30_000, 60_000];
 /** How long a ticket may sit in the system's queue before it counts as stuck. */
 const STUCK_MS = 20_000;
 const QUEUE_LOOK_MS = 1_000;
-/** A stuck ticket this old is wanted by nobody. */
+/** A ticket this old is wanted by nobody who has not asked for it. */
 const GIVE_UP_MS = 30 * 60_000;
 
 /** Removed from the shop's list of machines, or moved to another PC. */
@@ -33,15 +33,34 @@ class Unpaired extends Error {}
  * only through a new claim, which is where the server marks a possible second
  * copy as one.
  */
-export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
+export function createAgent(ports: AgentPorts, events: AgentEvents): Agent {
   const { printer, api, clock, realtime } = ports;
   const journal = new Journal(ports.storage);
+  const quietly = <A extends unknown[]>(f?: (...a: A) => void) => (...a: A) => {
+    try {
+      f?.(...a);
+    } catch {
+      // Theirs to log. A ticket is in hand.
+    }
+  };
+  const on = {
+    status: quietly(events.status),
+    ticket: quietly(events.ticket),
+    notice: quietly(events.notice),
+    jobs: quietly(events.jobs),
+  };
+
   const retries = new Map<string, { tries: number; at: number }>();
 
   let running: Promise<void> | null = null;
   let stopped = false;
   let woken = false;
   let sleeping: { cancel(): void } | null = null;
+
+  /** When each queued ticket went in, by the clock that only goes up. */
+  const queuedAt = new Map<string, number>();
+  /** A ticket the server would not hand over, and what it said. */
+  let refusal: { eventId: string; why: string } | null = null;
 
   /** While a ticket is stuck, the queue is looked at more often than the server. */
   let askServerAt = 0;
@@ -77,11 +96,11 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
     const tries = retries.get(eventId)?.tries ?? 0;
     retries.set(eventId, {
       tries: tries + 1,
-      at: clock.now() + RETRY_MS[Math.min(tries, RETRY_MS.length - 1)]!,
+      at: clock.monotonic() + RETRY_MS[Math.min(tries, RETRY_MS.length - 1)]!,
     });
   }
 
-  const due = (eventId: string) => (retries.get(eventId)?.at ?? 0) <= clock.now();
+  const due = (eventId: string) => (retries.get(eventId)?.at ?? -Infinity) <= clock.monotonic();
   const isOver = (e: Entry) =>
     e.state === "printed" || e.state === "failed" || e.state === "uncertain";
 
@@ -141,12 +160,16 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
       if (!(err instanceof ApiError)) throw err;
       later(row.eventId);
       // Below 500 it is not ours to have. Above, it may be, and we may hold it.
-      if (err.status < 500) await journal.finish(row.eventId);
+      if (err.status < 500) {
+        refusal = { eventId: row.eventId, why: err.message };
+        await journal.finish(row.eventId);
+      }
       return null;
     }
   }
 
-  async function print(row: JobRow) {
+  /** `leftover`: asked for some time ago, and no answer was heard. */
+  async function print(row: JobRow, leftover: boolean, now: string) {
     // Before asking, so that a lost reply is not a lost ticket.
     await journal.set({ row, state: "claimed" });
     const claimed = await claim(row);
@@ -160,6 +183,14 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
 
     const bytes = fromBase64(claimed.bytes);
     const held: Entry = { row, state: "claimed", receiptId: claimed.receiptId };
+    if (leftover && Date.parse(now) - Date.parse(row.at) >= GIVE_UP_MS) {
+      // It went stale while we could not hear. Given back, it is listed as
+      // missed, or offered afresh if somebody has asked for it.
+      await end(held, "failed", "This PC was offline for too long");
+      retries.delete(row.eventId);
+      printerTrouble = null;
+      return;
+    }
     try {
       await journal.set({ ...held, state: "sending" });
     } catch (err) {
@@ -183,8 +214,19 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
       case "uncertain":
         return end(held, "uncertain", s.error);
       case "queued":
+        queuedAt.set(row.eventId, clock.monotonic());
         return journal.set({ ...held, state: "queued", ref: s.ref, since: clock.now() });
     }
+  }
+
+  /** How long it has been in the system's queue. After a restart, the clock on the wall is all there is. */
+  function inQueue(e: Entry): number {
+    let from = queuedAt.get(e.row.eventId);
+    if (from === undefined) {
+      from = clock.monotonic() - Math.max(0, clock.now() - e.since!);
+      queuedAt.set(e.row.eventId, from);
+    }
+    return clock.monotonic() - from;
   }
 
   /**
@@ -201,12 +243,17 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
       await end(e, "failed", "Removed from the printer's queue", false);
       return 0;
     }
-    const waited = clock.now() - e.since!;
+    if (found === "unknown") {
+      await end(e, "uncertain", "It left the printer's queue while nobody was watching");
+      printerTrouble = null;
+      return 0;
+    }
+    const waited = inQueue(e);
     if (waited < STUCK_MS) return Math.min(QUEUE_LOOK_MS, STUCK_MS - waited);
     // Every time, not only the first: after a restart it is still stuck.
     printerTrouble = "The printer is not responding";
-    if (!e.toldQueued && clock.now() >= askServerAt) {
-      askServerAt = clock.now() + POLL_MS;
+    if (!e.toldQueued && clock.monotonic() >= askServerAt) {
+      askServerAt = clock.monotonic() + POLL_MS;
       on.ticket({ ...e.row, error: printerTrouble, status: "queued" });
       status("printer-problem", printerTrouble);
       const refused = await ask(() =>
@@ -244,23 +291,26 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
     if (queued) {
       const wait = await watchQueue(queued);
       if (wait !== "stuck") return wait;
-      const early = askServerAt - clock.now();
+      const early = askServerAt - clock.monotonic();
       if (early > 0 && !sought) return Math.min(QUEUE_LOOK_MS, early);
-      askServerAt = clock.now() + POLL_MS;
+      askServerAt = clock.monotonic() + POLL_MS;
     }
 
     const told = await tellServer();
 
     const jobs = await ask(() => api.jobs(printerTrouble ? "not-responding" : "ready"));
-    on.jobs?.(jobs);
+    on.jobs(jobs);
     listen(jobs.realtime);
     if (!told) status("offline");
     else if (printerTrouble) status("printer-problem", printerTrouble);
+    else if (refusal && jobs.waiting.some((j) => j.eventId === refusal!.eventId)) {
+      status("printer-problem", refusal.why);
+    }
     else status("working");
 
     if (queued) {
       const asked = jobs.unreported.some((j) => j.eventId === queued.row.eventId && j.askedAgain);
-      if (asked || clock.now() - queued.since! >= GIVE_UP_MS) {
+      if (asked || inQueue(queued) >= GIVE_UP_MS) {
         // Out of the queue first, and surely out, or a second copy would
         // follow the first from the same printer.
         if (await printer.cancel(queued.ref!).catch(() => false)) {
@@ -290,16 +340,16 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
     }
 
     const wanted = [
-      ...journal.all().filter((e) => e.state === "claimed").map((e) => e.row),
-      ...jobs.waiting.filter((j) => !journal.has(j.eventId)),
+      ...journal.all().filter((e) => e.state === "claimed").map((e) => ({ row: e.row, leftover: true })),
+      ...jobs.waiting.filter((j) => !journal.has(j.eventId)).map((row) => ({ row, leftover: false })),
     ];
-    const next = wanted.find((j) => due(j.eventId));
+    const next = wanted.find((j) => due(j.row.eventId));
     if (next) {
-      await print(next);
+      await print(next.row, next.leftover, jobs.now);
       return 0;
     }
 
-    const soonest = Math.min(...wanted.map((j) => retries.get(j.eventId)!.at - clock.now()));
+    const soonest = Math.min(...wanted.map((j) => retries.get(j.row.eventId)!.at - clock.monotonic()));
     return Math.min(listening ? POLL_LISTENING_MS : POLL_MS, soonest);
   }
 
@@ -336,9 +386,7 @@ export function createAgent(ports: AgentPorts, on: AgentEvents): Agent {
     async start() {
       if (running) return;
       const whole = await journal.load();
-      if (!whole) {
-        status("working", "The record of printed tickets was damaged. Check for repeated tickets.");
-      }
+      if (!whole) on.notice("journal-damaged");
       for (const t of journal.recent()) on.ticket(t);
       for (const e of journal.all().filter((x) => x.state === "sending")) {
         // In memory even if the disk is full, which is what stops a second copy.

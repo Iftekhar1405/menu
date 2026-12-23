@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { Rig } from "./fakes.testutil";
+import { ApiError } from "./ports";
 
 let r: Rig;
 beforeEach(() => { r = new Rig(); });
@@ -143,8 +144,75 @@ describe("when the power goes", () => {
     await after.start();
     expect(after.server.said("1")).toEqual(["uncertain", "printed"]);
     expect(after.printer.printed).toEqual(["ticket 1 #2"]);
-    expect(after.statuses.some((x) => x.detail?.includes("damaged"))).toBe(true);
+    expect(after.notices).toEqual(["journal-damaged"]);
   });
+});
+
+describe("a claim left over from a long outage", () => {
+  beforeEach(async () => {
+    r.server.fire("1"); r.server.loseNextClaimReply = true;
+    r.server.claim = ((claim) => async (id: string) => {
+      try { return await claim(id); } catch (e) { r.server.fail = { jobs: "offline" }; throw e; }
+    })(r.server.claim.bind(r.server));
+    await r.start();
+    expect(r.server.tickets.get("1")!.status).toBe("held");
+  });
+
+  it("is given back, not printed", async () => {
+    r.server.now = "2026-12-23T12:31:00.000Z"; r.server.tickets.get("1")!.missed = true;
+    r.server.fail = {}; await r.run(5_000);
+    expect(r.server.said("1")).toEqual(["failed"]);
+    await r.run(120_000);
+    expect(r.printer.submitted).toEqual([]);
+    expect(r.status).toBe("working");
+  });
+
+  it("still prints if somebody asked for it", async () => {
+    r.server.now = "2026-12-23T12:31:00.000Z";
+    r.server.fail = {}; await r.run(5_000);
+    expect(r.printer.printed).toEqual(["ticket 1 #2"]);
+  });
+
+  it("prints when it was a short one", async () => {
+    r.server.now = "2026-12-23T12:29:00.000Z";
+    r.server.fail = {}; await r.run(5_000);
+    expect(r.printer.printed).toEqual(["ticket 1 #1"]);
+  });
+});
+
+it("says why the server will not hand a ticket over, until it does", async () => {
+  r.server.fire("1");
+  const claim = r.server.claim.bind(r.server);
+  r.server.claim = async () => { throw new ApiError(409, "Choose a printer first"); };
+  await r.start(); await r.run(5_000);
+  expect(r.statuses.at(-1)).toEqual({ s: "printer-problem", detail: "Choose a printer first" });
+  r.server.claim = claim; await r.run(60_000);
+  expect(r.printer.printed).toHaveLength(1);
+  expect(r.status).toBe("working");
+});
+
+it("retries on time when the PC's clock is set back", async () => {
+  r.server.fire("1");
+  r.printer.next = [{ state: "refused", error: "off" }];
+  await r.start();
+  r.clock.setBy = -3_600_000;
+  await r.run(10_000);
+  expect(r.printer.submitted).toHaveLength(2);
+});
+
+it("announces a damaged record once, and apart from the status", async () => {
+  r.storage.text = "null";
+  await r.start(); await r.run(60_000);
+  expect(r.notices).toEqual(["journal-damaged"]);
+  expect(r.statuses.every((x) => !x.detail)).toBe(true);
+});
+
+it("does not lose a ticket to a screen that throws", async () => {
+  r.server.fire("1");
+  r.onTicket = () => { throw new Error("window is gone"); };
+  await r.start(); await r.run(60_000);
+  expect(r.printer.submitted).toHaveLength(1);
+  expect(r.server.said("1")).toEqual(["printed"]);
 });
 
 it("starts with a full disk, and still does not print twice", async () => {
@@ -218,6 +286,20 @@ describe("a ticket stuck in the system's queue", () => {
     r.server.fire("1"); r.server.fire("2");
     r.printer.next = [{ state: "queued", ref: "job 9" }];
     await r.start();
+  });
+
+  it("that nobody was watching when it went is uncertain, never printed", async () => {
+    r.printer.queue = "unknown";
+    await r.run(1_000);
+    expect(r.server.said("1")).toEqual(["uncertain"]);
+    await r.run(10_000);
+    expect(r.server.claims.filter((c) => c === "1")).toHaveLength(2);
+  });
+
+  it("is stuck after twenty seconds whatever is done to the PC's clock", async () => {
+    r.clock.setBy = -3_600_000;
+    await r.run(21_000);
+    expect(r.server.said("1")).toEqual(["queued"]);
   });
 
   it("is given twenty seconds before anybody is told", async () => {

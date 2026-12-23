@@ -432,9 +432,10 @@ TCP port:
 - With the printer off, the job's status went from `0` to `0x2010`. **Windows
   set no error flag**, so "stuck" must be judged by time in the queue.
 - `SetJob` with `JOB_CONTROL_DELETE` removed the stuck job.
-- A job that has left the queue simply stops being found, whether printed or
-  deleted. The app must poll often enough to see the "deleting" status, and
-  otherwise treat it as printed.
+- A job that has left the queue simply stops being found. A deleted one first
+  shows "deleting" (`0x4`) for about 600 ms; a finished one never did. Read
+  every 100 ms from submission, the two can be told apart. One that went while
+  nobody was looking is `uncertain`.
 - `safeStorage` encryption was available.
 
 ## Left to the builder

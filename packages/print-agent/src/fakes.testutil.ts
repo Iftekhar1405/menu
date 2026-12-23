@@ -8,7 +8,10 @@ const settle = async () => { for (let n = 0; n < 20; n++) await new Promise((r) 
 export class FakeClock implements ClockPort {
   private t = 1_000_000;
   private timers: { at: number; wake: () => void }[] = [];
-  now = () => this.t;
+  /** What somebody did to the PC's clock. */
+  setBy = 0;
+  now = () => this.t + this.setBy;
+  monotonic = () => this.t;
   sleep(ms: number) {
     let wake!: () => void;
     const done = new Promise<void>((r) => (wake = r));
@@ -41,6 +44,8 @@ export class FakeServer implements ApiPort {
   fail: Partial<Record<"jobs" | "claim" | "report", number | "offline">> = {};
   loseNextClaimReply = false;
   realtime: JobsResponse["realtime"] = null;
+  /** The server's own clock. Tickets fire at noon. */
+  now = "2026-12-23T12:00:05.000Z";
 
   fire(eventId: string, table = `T${eventId}`) {
     const row: JobRow = { eventId, type: "kot", at: "2026-12-23T12:00:00.000Z", tableLabel: table, token: 1, kotNumber: Number(eventId), error: null, askedAgain: false };
@@ -55,7 +60,7 @@ export class FakeServer implements ApiPort {
     this.trip("jobs");
     this.states.push(state);
     const rows = (s: string) => [...this.tickets.values()].filter((t) => t.status === s).map((t) => ({ ...t.row, askedAgain: t.asked }));
-    return { waiting: rows("waiting"), missed: rows("missed"), failed: rows("failed"), unreported: rows("held"), realtime: this.realtime, minAppVersion: "0.1.0" };
+    return { waiting: rows("waiting"), missed: rows("missed"), failed: rows("failed"), unreported: rows("held"), now: this.now, realtime: this.realtime, minAppVersion: "0.1.0" };
   }
   async claim(eventId: string): Promise<ClaimResponse> {
     this.trip("claim");
@@ -94,7 +99,7 @@ export class FakePrinter implements PrinterPort {
   submitted: string[] = [];
   next: Submission[] = [];
   /** What check() and cancel() answer. */
-  queue: "waiting" | "done" | "removed" = "waiting";
+  queue: "waiting" | "done" | "removed" | "unknown" = "waiting";
   cancels: string[] = [];
   canCancel = true;
   before: () => Promise<void> = async () => {};
@@ -134,6 +139,8 @@ export class Rig {
   clock = new FakeClock(); printer = new FakePrinter(); storage = new FakeStorage(); realtime = new FakeRealtime();
   statuses: { s: AgentStatus; detail?: string }[] = [];
   tickets: TicketUpdate[] = [];
+  notices: string[] = [];
+  onTicket: (t: TicketUpdate) => void = () => {};
   agent: Agent;
   constructor(public server = new FakeServer(), disk: string | null = null) {
     this.storage.text = disk;
@@ -142,7 +149,7 @@ export class Rig {
   private make() {
     return createAgent(
       { printer: this.printer, storage: this.storage, api: this.server, clock: this.clock, realtime: this.realtime },
-      { status: (s, detail) => this.statuses.push({ s, detail }), ticket: (t) => this.tickets.push(t) },
+      { status: (s, detail) => this.statuses.push({ s, detail }), ticket: (t) => { this.tickets.push(t); this.onTicket(t); }, notice: (k) => this.notices.push(k) },
     );
   }
   get status() { return this.statuses.at(-1)?.s; }

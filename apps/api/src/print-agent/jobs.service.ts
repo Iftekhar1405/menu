@@ -84,6 +84,7 @@ export class JobsService {
          AND q.created_at > now() - make_interval(hours => ${LOOK_BACK_HOURS}::int)`);
     const rows = (offer: Offer) => jobs.filter((j) => j.offer === offer).map(toRow);
     return {
+      now: new Date().toISOString(),
       waiting: rows("waiting"),
       missed: rows("missed"),
       failed: rows("failed"),

@@ -18,9 +18,10 @@ export interface PrinterPort {
    * What became of a queued ticket. Asked about once a second, but not
    * reliably so: a finished job and a deleted one both just vanish from a
    * system queue, so the port must watch the queue itself from the moment it
-   * submits, and answer "done" only for a job it saw finish.
+   * submits, and answer "done" only for a job it saw finish. One that went while
+   * nobody was looking is "unknown".
    */
-  check(ref: string): Promise<"waiting" | "done" | "removed">;
+  check(ref: string): Promise<"waiting" | "done" | "removed" | "unknown">;
   /** True only when it is certain the ticket will not come out later. */
   cancel(ref: string): Promise<boolean>;
 }
@@ -49,7 +50,10 @@ export interface ApiPort {
 }
 
 export interface ClockPort {
+  /** What the PC's clock says. Only for writing down: it can be set back. */
   now(): number;
+  /** Milliseconds that only ever go up. For every wait. */
+  monotonic(): number;
   sleep(ms: number): { done: Promise<void>; cancel(): void };
 }
 
@@ -76,9 +80,12 @@ export interface AgentPorts {
   realtime: RealtimePort;
 }
 
+/** Told what happens, for showing. What these throw is ignored: a broken screen must not cost a ticket. */
 export interface AgentEvents {
   status(s: AgentStatus, detail?: string): void;
   ticket(t: TicketUpdate): void;
+  /** The record of printed tickets could not be read, so some may repeat. */
+  notice?(kind: "journal-damaged"): void;
   /** What the server last said, for showing missed and failed tickets. */
   jobs?(j: JobsResponse): void;
 }

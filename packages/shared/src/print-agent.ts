@@ -59,6 +59,8 @@ export interface JobRow {
 
 /** Oldest first in every list. */
 export interface JobsResponse {
+  /** The server's clock, the only one that decides how old a ticket is. */
+  now: string;
   /** Print these now. */
   waiting: JobRow[];
   /** Too old to print by themselves. */
