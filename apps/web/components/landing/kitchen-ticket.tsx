@@ -11,7 +11,7 @@ export interface Ticket {
   items: { qty: number; name: string; note?: string }[];
 }
 
-export function KitchenTicket({ ticket, className }: { ticket: Ticket; className?: string }) {
+export function KitchenTicket({ ticket, stamp, className }: { ticket: Ticket; stamp?: string; className?: string }) {
   return (
     <div className={["lp-paper px-4 pt-4", className].filter(Boolean).join(" ")}>
       <div className="flex items-baseline justify-between">
@@ -23,6 +23,7 @@ export function KitchenTicket({ ticket, className }: { ticket: Ticket; className
         <span>{ticket.time}</span>
       </div>
       <div className="text-[11.5px]">{ticket.round}</div>
+      {stamp && <div className="mt-1.5 text-center font-bold">*** {stamp} ***</div>}
       <div className="lp-paper-rule my-2.5" />
       <ul className="space-y-1.5">
         {ticket.items.map((item) => (

@@ -89,11 +89,11 @@ const en = {
     print: {
       badge: "Optional",
       title: "Want paper in the kitchen? Plug in a printer.",
-      body: "You don't need one. But if your kitchen likes paper, open Chrome on any counter computer, plug in a 58 or 80 mm thermal printer and choose what it prints. Run all three jobs from one machine, or put the kitchen ticket in the kitchen and the rest at the counter.",
+      body: "You don't need one. But if your kitchen likes paper, install our small Windows app on a PC near the kitchen, connect a 58 or 80 mm thermal printer, and every order you accept prints as a kitchen ticket.",
       jobs: [
-        { name: "Token slip", note: "For the diner, with a big token number" },
         { name: "Kitchen ticket", note: "Dishes and notes only, for the cooks" },
-        { name: "Bill", note: "Every round together, when the table closes" },
+        { name: "Cancelled items", note: "So nobody cooks what was called off" },
+        { name: "Print again", note: "One click, marked as a reprint" },
       ],
     },
     detailsTitle: "And the things you'd otherwise learn the hard way",
@@ -104,7 +104,7 @@ const en = {
       },
       {
         title: "A failed print never stops an order",
-        body: "Out of paper? The order still goes through, the print retries on its own, and one click reprints it.",
+        body: "The order still goes through and stays on the board. The board shows what didn't print, and one click prints it again.",
       },
       {
         title: "Kitchen staff see orders, not money",
@@ -143,11 +143,11 @@ const en = {
       },
       {
         q: "Do I need a printer?",
-        a: "No. Everything runs on the live board, on any phone, tablet or computer. If your kitchen prefers paper, plug a 58 or 80 mm thermal printer into a computer running Chrome or Edge and it prints kitchen tickets, token slips and bills.",
+        a: "No. Everything runs on the live board, on any phone, tablet or computer. If your kitchen prefers paper, our Windows app prints kitchen tickets on a 58 or 80 mm thermal printer. Bills are PDFs you can print or share.",
       },
       {
-        q: "What if the printer runs out of paper mid-service?",
-        a: "The order still goes through. The print retries on its own, the screen shows what didn't print, and you can reprint any ticket with one click.",
+        q: "What if the printer stops working mid-service?",
+        a: "The order still goes through and stays on the board. If the printer stops responding, the board shows what didn't print, and you can print any ticket again with one click.",
       },
       {
         q: "Can I change the menu during service?",

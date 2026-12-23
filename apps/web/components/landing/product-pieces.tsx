@@ -119,9 +119,8 @@ export function OrdersBoardMini() {
 }
 
 /**
- * The three print jobs, hung on a ticket rail the way they would be in a
- * kitchen. Same token number on the slip and the ticket, so the counter and
- * the kitchen are talking about the same order.
+ * What comes out in the kitchen, hung on a ticket rail the way it would be
+ * there: the order, what was taken off it, and a copy of a lost one.
  */
 export function TicketRail({ jobs }: { jobs: { name: string; note: string }[] }) {
   return (
@@ -129,16 +128,6 @@ export function TicketRail({ jobs }: { jobs: { name: string; note: string }[] })
       <div aria-hidden="true" className="relative">
         <div className="h-[10px] rounded-full border border-[#343849] bg-gradient-to-b from-[#3a3e50] to-[#20222c]" />
         <div className="-mt-[3px] grid grid-cols-2 items-start gap-3 sm:grid-cols-3 sm:gap-5">
-          {/* Token slip */}
-          <div className="lp-swing lp-paper px-3 pt-4 text-center">
-            <div className="text-[10.5px]">Kumar Coffee House</div>
-            <div className="text-[10.5px]">your token</div>
-            <div className="my-1 font-display text-[44px] font-bold leading-none tracking-tight sm:text-[56px]">42</div>
-            <div className="text-[10.5px]">Table 4</div>
-            <div className="lp-paper-rule my-2" />
-            <div className="text-[10px]">19:42</div>
-          </div>
-
           {/* Kitchen ticket */}
           <KitchenTicket
             className="lp-swing !text-[11px] !px-3"
@@ -154,24 +143,35 @@ export function TicketRail({ jobs }: { jobs: { name: string; note: string }[] })
             }}
           />
 
-          {/* Bill */}
-          <div className="lp-swing lp-paper hidden px-3 pt-4 !text-[11px] sm:block">
-            <div className="text-center font-bold">BILL</div>
-            <div className="text-center text-[10px]">Table 4, token 42</div>
-            <div className="lp-paper-rule my-2" />
-            {[
-              ["2 Masala dosa", "280"],
-              ["1 Filter coffee", "95"],
-              ["1 Filter coffee", "60"],
-            ].map(([n, p], i) => (
-              <div key={i} className="flex justify-between gap-2">
-                <span className="truncate">{n}</span>
-                <span>{p}</span>
-              </div>
-            ))}
-            <div className="lp-paper-rule my-2" />
-            <div className="flex justify-between"><span>GST 5%</span><span>21.75</span></div>
-            <div className="flex justify-between font-bold"><span>Total</span><span>₹456.75</span></div>
+          {/* The dosa is off */}
+          <KitchenTicket
+            className="lp-swing !text-[11px] !px-3"
+            stamp="CANCELLED"
+            ticket={{
+              token: "42",
+              table: "Table 4",
+              round: "Round 1",
+              time: "19:44",
+              items: [{ qty: 1, name: "Masala dosa" }],
+            }}
+          />
+
+          {/* The same ticket, lost and printed again */}
+          <div className="hidden sm:block">
+            <KitchenTicket
+              className="lp-swing !text-[11px] !px-3"
+              stamp="REPRINT"
+              ticket={{
+                token: "42",
+                table: "Table 4",
+                round: "Round 1",
+                time: "19:42",
+                items: [
+                  { qty: 1, name: "Masala dosa", note: "less spicy" },
+                  { qty: 1, name: "Filter coffee", note: "Double" },
+                ],
+              }}
+            />
           </div>
         </div>
       </div>
