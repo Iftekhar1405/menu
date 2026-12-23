@@ -160,6 +160,8 @@ class KotWriter {
     this.centred(businessName);
     this.centred(stationName);
     this.centred(`${width}mm paper`);
+    // Drawn as dots, as a Hindi dish name is. Printers fail at that separately.
+    this.centred("पनीर टिक्का");
     // Every digit on one line, or the width is set wrong.
     this.p.line("1234567890".repeat(5).slice(0, this.cols));
     return this.p.cut().bytes();

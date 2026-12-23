@@ -88,6 +88,15 @@ describe("a test ticket", () => {
     expect(lines.join("\n")).toContain(`${w}mm`);
     expect(lines.join("\n")).toContain("Kitchen");
   });
+
+  it("has a line of hindi, so a printer that cannot draw one is found before a dish is", () => {
+    const drawn: string[] = [];
+    encodeKotPaper({ kind: "test", businessName: "Taste", stationName: "Kitchen" }, 80, (text) => {
+      drawn.push(text);
+      return null;
+    });
+    expect(drawn.join(" ")).toMatch(/\p{Script=Devanagari}/u);
+  });
 });
 
 it.each([[58, 32], [80, 48]] as const)("never overflows a %imm roll", (w, cols) => {
