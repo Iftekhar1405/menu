@@ -396,7 +396,7 @@ export function createAgent(ports: AgentPorts, events: AgentEvents): Agent {
       if (running) return;
       const whole = await journal.load();
       if (!whole) on.notice("journal-damaged");
-      for (const t of journal.recent()) on.ticket(t);
+      for (const t of journal.recent()) on.ticket(t, true);
       for (const e of journal.all().filter((x) => x.state === "sending")) {
         // In memory even if the disk is full, which is what stops a second copy.
         await end(e, "uncertain", "The PC stopped while this was printing").catch(() => {});

@@ -83,7 +83,8 @@ export interface AgentPorts {
 /** Told what happens, for showing. What these throw is ignored: a broken screen must not cost a ticket. */
 export interface AgentEvents {
   status(s: AgentStatus, detail?: string): void;
-  ticket(t: TicketUpdate): void;
+  /** `past` for one that ended before this start, repeated only to be shown. */
+  ticket(t: TicketUpdate, past?: boolean): void;
   /** The record of printed tickets could not be read, so some may repeat. */
   notice?(kind: "journal-damaged"): void;
   /** What the server last said, for showing missed and failed tickets. */

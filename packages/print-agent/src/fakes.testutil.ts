@@ -140,6 +140,7 @@ export class Rig {
   clock = new FakeClock(); printer = new FakePrinter(); storage = new FakeStorage(); realtime = new FakeRealtime();
   statuses: { s: AgentStatus; detail?: string }[] = [];
   tickets: TicketUpdate[] = [];
+  past: string[] = [];
   notices: string[] = [];
   onTicket: (t: TicketUpdate) => void = () => {};
   agent: Agent;
@@ -150,7 +151,7 @@ export class Rig {
   private make() {
     return createAgent(
       { printer: this.printer, storage: this.storage, api: this.server, clock: this.clock, realtime: this.realtime },
-      { status: (s, detail) => this.statuses.push({ s, detail }), ticket: (t) => { this.tickets.push(t); this.onTicket(t); }, notice: (k) => this.notices.push(k) },
+      { status: (s, detail) => this.statuses.push({ s, detail }), ticket: (t, past) => { if (past) this.past.push(t.eventId); this.tickets.push(t); this.onTicket(t); }, notice: (k) => this.notices.push(k) },
     );
   }
   get status() { return this.statuses.at(-1)?.s; }

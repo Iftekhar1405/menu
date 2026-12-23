@@ -415,3 +415,12 @@ it("remembers the last fifty tickets for the screen", async () => {
   await r.restart();
   expect(r.tickets.map((t) => t.eventId)).toEqual(Array.from({ length: 50 }, (_, n) => String(n + 11)));
 });
+
+it("repeats past tickets to be shown, and marks them as past", async () => {
+  const r = new Rig();
+  r.server.fire("5");
+  await r.start();
+  expect(r.past).toEqual([]);
+  await r.restart();
+  expect(r.past).toEqual(["5"]);
+});
