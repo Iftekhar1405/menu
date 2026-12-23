@@ -300,9 +300,10 @@ describe.skipIf(!process.env.DATABASE_URL)("kitchen policies", () => {
     // `business_staff_self_read` — plus `order_rounds_owner` from the
     // order_rounds migration, plus `print_stations_owner`,
     // `station_outputs_owner` and `print_receipts_owner` from printing,
-    // and `print_pairing_codes_owner` and `print_requests_owner` from pairing.
+    // `print_pairing_codes_owner` and `print_requests_owner` from pairing, and
+    // `print_dismissals_owner` from the board's list.
     const owned = r.rows.map((x) => x.tablename as string);
-    expect(owned).toHaveLength(22);
+    expect(owned).toHaveLength(23);
 
     const k = await admin.query(
       `SELECT DISTINCT tablename FROM pg_policies

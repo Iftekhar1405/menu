@@ -113,6 +113,7 @@ model User {
   pushSubscriptions PushSubscription[]
   staffRoles     BusinessStaff[]
   printRequests PrintRequest[]
+  printDismissals PrintDismissal[]
 
   @@map("users")
 }
@@ -274,6 +275,7 @@ model Business {
   printReceipts  PrintReceipt[]
   pairingCodes   PrintPairingCode[]
   printRequests  PrintRequest[]
+  printDismissals PrintDismissal[]
 
   @@index([ownerId])
   @@map("businesses")
@@ -580,6 +582,7 @@ model OrderEvent {
   round    OrderRound? @relation(fields: [roundId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   printReceipts PrintReceipt[]
   printRequests PrintRequest[]
+  printDismissal PrintDismissal?
 
   @@index([orderId, id])
   @@index([actorId, id(sort: Desc)])
@@ -855,6 +858,8 @@ model PrintStation {
   /// What the machine last said about its printer.
   printerState String? @map("printer_state")
   printerError String? @map("printer_error")
+  /// An update it has downloaded and not yet installed.
+  pendingVersion String? @map("pending_version")
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -959,6 +964,21 @@ model PrintPairingAttempt {
   @@index([ipHash, at], map: "print_pairing_attempts_ip_idx")
   @@index([at], map: "print_pairing_attempts_at_idx")
   @@map("print_pairing_attempts")
+}
+
+/// A ticket that did not print and that somebody has dealt with by hand.
+model PrintDismissal {
+  eventId     BigInt   @id @map("event_id")
+  businessId  String   @map("business_id") @db.Uuid
+  dismissedBy String?  @map("dismissed_by") @db.Uuid
+  at          DateTime @default(now()) @db.Timestamptz(6)
+
+  business Business   @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  event    OrderEvent @relation(fields: [eventId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user     User?      @relation(fields: [dismissedBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([businessId, at], map: "print_dismissals_business_idx")
+  @@map("print_dismissals")
 }
 
 /// "Print again", open until a copy comes out. A partial unique index in the

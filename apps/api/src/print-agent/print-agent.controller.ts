@@ -12,6 +12,8 @@ import { ZodBody } from "../common/zod.pipe";
 import { DeviceRoute, type DeviceRequest } from "./device.guard";
 import { JobsService } from "./jobs.service";
 
+const versionIn = (header?: string) => (header && /^[\w.+-]{1,32}$/.test(header) ? header : null);
+
 /**
  * What a paired machine may do, and all it may do.
  *
@@ -28,9 +30,11 @@ export class PrintAgentController {
     @Req() req: DeviceRequest,
     @Headers("x-app-version") version?: string,
     @Headers("x-printer-state") state?: string,
+    @Headers("x-update-version") update?: string,
   ) {
     return this.jobs.list(req.device, {
-      appVersion: version && /^[\w.+-]{1,32}$/.test(version) ? version : null,
+      appVersion: versionIn(version),
+      pendingVersion: versionIn(update),
       printerState: printerStates.find((s) => s === state) ?? null,
     });
   }

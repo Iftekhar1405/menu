@@ -1,16 +1,14 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, type PrintReceiptStatus } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import {
   applyVoids,
   encodeKotPaper,
-  printableTicket,
   type ClaimResponse,
   type JobRow,
   type JobsResponse,
   type KotLabel,
   type KotPaper,
   type PaperWidth,
-  type PrintableTicket,
   type PrinterInput,
   type PrinterState,
   type ResultBody,
@@ -21,43 +19,18 @@ import { PrismaService } from "../prisma/prisma.service";
 import { fromFunction } from "../printing/pg-errors";
 import type { Device } from "./device.guard";
 import { drawLine } from "./line-raster";
-import { offerFor, type Offer } from "./offer";
+import type { Offer } from "./offer";
+import { LOOK_BACK_HOURS, askedAgain, loadTickets, type Job, type Receipt } from "./tickets";
 
 /** Older apps are told to update. Raise it only when one cannot work at all. */
 const MIN_APP_VERSION = "0.1.0";
-
-/** How far back the lists look without being asked. A shift, not a history. */
-const LOOK_BACK_HOURS = 16;
 
 /** What the machine said about itself on this request. */
 export interface DeviceReport {
   appVersion: string | null;
   printerState: PrinterState | null;
-}
-
-interface Receipt {
-  id: bigint;
-  eventId: bigint;
-  attempt: number;
-  status: PrintReceiptStatus;
-  retryable: boolean;
-  error: string | null;
-  label: string;
-  claimedAt: Date;
-}
-
-/** One ticket, and everything that decides what this machine does about it. */
-export interface Job {
-  eventId: bigint;
-  at: Date;
-  /** The database's clock, the only one that counts. */
-  now: Date;
-  ticket: PrintableTicket;
-  offer: Offer;
-  /** When somebody last pressed Print again, if that is still to be done. */
-  requestedAt: Date | null;
-  /** This machine's, oldest first. */
-  receipts: Receipt[];
+  /** Downloaded, and waiting for a quiet moment. */
+  pendingVersion: string | null;
 }
 
 @Injectable()
@@ -70,6 +43,7 @@ export class JobsService {
       data: {
         lastSeenAt: new Date(),
         ...(report.appVersion ? { appVersion: report.appVersion } : {}),
+        pendingVersion: report.pendingVersion,
         ...(report.printerState ? { printerState: report.printerState } : {}),
       },
     });
@@ -261,71 +235,12 @@ export class JobsService {
     });
   }
 
-  /**
-   * The tickets among some events, with what this machine did about each.
-   *
-   * RLS lets a machine see every business its owner has, so each query names
-   * the business itself.
-   */
   private async load(device: Device, which: Prisma.Sql): Promise<Job[]> {
-    const { businessId, stationId } = device;
     const station = await this.prisma.db.printStation.findFirstOrThrow({
-      where: { id: stationId, businessId },
-      select: { createdAt: true },
+      where: { id: device.stationId, businessId: device.businessId },
+      select: { id: true, createdAt: true },
     });
-
-    // A void comes with its round's KOT, which decides whether it prints on
-    // its own. One round fires one KOT.
-    const events = await this.prisma.db.$queryRaw<
-      {
-        id: bigint; kind: string; data: unknown; at: Date;
-        requestedAt: Date | null; kotId: bigint | null; kotAt: Date | null; now: Date;
-      }[]
-    >`
-      SELECT e.id, e.kind, e.data, e.at, now() AS now,
-             k.id AS "kotId", k.at AS "kotAt",
-             (SELECT q.created_at FROM print_requests q
-               WHERE q.station_id = ${stationId}::uuid AND q.event_id = e.id
-                 AND q.fulfilled_at IS NULL) AS "requestedAt"
-      FROM order_events e
-      LEFT JOIN LATERAL (
-        SELECT f.id, f.at FROM order_events f
-         WHERE e.data ? 'void' AND f.round_id = e.round_id AND f.data ? 'kot'
-         ORDER BY f.id LIMIT 1
-      ) k ON true
-      WHERE e.business_id = ${businessId}::uuid
-        AND e.id IN (${which})
-        AND (e.data ? 'kot' OR e.data ? 'void')
-      ORDER BY e.id`;
-
-    const receipts = new Map<bigint, Receipt[]>();
-    for (const r of await this.prisma.db.printReceipt.findMany({
-      where: {
-        businessId,
-        stationId,
-        job: "kitchen",
-        eventId: { in: events.flatMap((e) => (e.kotId === null ? [e.id] : [e.id, e.kotId])) },
-      },
-      orderBy: { attempt: "asc" },
-    })) {
-      receipts.set(r.eventId, [...(receipts.get(r.eventId) ?? []), r]);
-    }
-
-    return events.flatMap((e) => {
-      const ticket = printableTicket(e);
-      if (!ticket) return [];
-      const mine = receipts.get(e.id) ?? [];
-      const offer = offerFor({
-        type: ticket.type,
-        at: e.at,
-        now: e.now,
-        stationCreatedAt: station.createdAt,
-        receipts: mine,
-        requestedAt: e.requestedAt,
-        kot: e.kotId !== null && e.kotAt ? { at: e.kotAt, receipts: receipts.get(e.kotId) ?? [] } : null,
-      });
-      return [{ eventId: e.id, at: e.at, now: e.now, ticket, offer, requestedAt: e.requestedAt, receipts: mine }];
-    });
+    return (await loadTickets(this.prisma.db, device.businessId, [station], which)).get(station.id)!;
   }
 
   private realtime(businessId: string): JobsResponse["realtime"] {
@@ -364,6 +279,6 @@ function toRow(j: Job): JobRow {
     token,
     kotNumber,
     error: latest?.error ?? null,
-    askedAgain: j.requestedAt !== null && (!latest || j.requestedAt > latest.claimedAt),
+    askedAgain: askedAgain(j),
   };
 }
