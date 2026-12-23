@@ -5,5 +5,7 @@
   ${ifNot} ${isUpdated}
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "supermenu KOT Printer"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "supermenu KOT Printer"
+    ; Downloaded updates, over a hundred megabytes.
+    RMDir /r "$LOCALAPPDATA\supermenu-kot-printer-updater"
   ${endIf}
 !macroend

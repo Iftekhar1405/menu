@@ -10,7 +10,7 @@ import { build } from "esbuild";
  * can point it elsewhere. `--release` is for shops, and refuses an address
  * that is not a real one.
  */
-const { name, version, productName, description, author } = JSON.parse(readFileSync("package.json", "utf8"));
+const { version, productName, description, author } = JSON.parse(readFileSync("package.json", "utf8"));
 const release = process.argv.includes("--release");
 const env = process.env;
 const api = env.PRINT_APP_API_URL ?? "http://localhost:4000";
@@ -62,5 +62,6 @@ for (const f of ["index.html", "ui.css"]) cpSync(`src/ui/${f}`, `dist/ui/${f}`);
 cpSync("assets", "dist/assets", { recursive: true });
 writeFileSync(
   "dist/package.json",
-  JSON.stringify({ name: name.replace(/^@.*\//, ""), productName, description, author, main: "main.js", version: env.PRINT_APP_VERSION ?? version }),
+  // The name is the folder it installs into, so it can never change either.
+  JSON.stringify({ name: "supermenu-kot-printer", productName, description, author, main: "main.js", version: env.PRINT_APP_VERSION ?? version }),
 );

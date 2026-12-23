@@ -19,7 +19,8 @@ Most changes to what prints need no release: the server draws every ticket.
    the app takes updates only on the test channel, because an unsigned app
    cannot tell a forged update from a real one.
 
-**Never change** `appId` or `productName` in `electron-builder.config.cjs`.
+**Never change** `appId` or `productName` in `electron-builder.config.cjs`, or the
+name in `build.mjs`.
 Windows would treat it as another app, and shops would have two.
 
 ## Each release
