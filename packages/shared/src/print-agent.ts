@@ -53,6 +53,8 @@ export interface JobRow {
   kotNumber: number;
   /** Why the last attempt did not print, if it did not. */
   error: string | null;
+  /** Somebody pressed Print again since this machine last took it. */
+  askedAgain: boolean;
 }
 
 /** Oldest first in every list. */

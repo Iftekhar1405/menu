@@ -251,6 +251,17 @@ describe("print again", () => {
     expect((await claim(kot)).text).toContain(DUPLICATE);
   });
 
+  it("tells the machine holding a ticket only of a press since it took it", async () => {
+    const { kot } = await naan();
+    await again(kot);
+    const c = await claim(kot);
+    await report(c.id, "queued");
+    expect((await jobs()).unreported).toMatchObject([{ eventId: kot, askedAgain: false }]);
+    // The same request, still open, pressed anew.
+    await again(kot);
+    expect((await jobs()).unreported).toMatchObject([{ eventId: kot, askedAgain: true }]);
+  });
+
   it("is refused for something that is not a ticket", async () => {
     expect((await again("999999999999")).status).toBe(404);
   });

@@ -195,12 +195,13 @@ BEGIN
     RAISE EXCEPTION 'no such ticket' USING ERRCODE = 'no_data_found';
   END IF;
 
-  -- DO UPDATE rather than DO NOTHING so the open request's id comes back.
+  -- Pressing again makes the open request a new one: a machine with this
+  -- ticket stuck in its queue goes by whether it was asked since.
   RETURN QUERY
   INSERT INTO print_requests AS r (business_id, station_id, event_id, requested_by)
   VALUES (p_business_id, p_station_id, p_event_id, app_current_user_id())
   ON CONFLICT (station_id, event_id) WHERE fulfilled_at IS NULL
-    DO UPDATE SET event_id = r.event_id
+    DO UPDATE SET created_at = now(), requested_by = EXCLUDED.requested_by
   RETURNING r.id;
 END;
 $$;

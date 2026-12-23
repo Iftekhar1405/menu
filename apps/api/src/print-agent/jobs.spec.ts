@@ -42,7 +42,7 @@ describe("GET jobs", () => {
     expect(ids(r.waiting)).toEqual([a.kot, b.kot]);
     expect(r.waiting[0]).toEqual({
       eventId: a.kot, type: "kot", at: expect.stringMatching(/^\d{4}-.*Z$/), tableLabel: "T4",
-      token: expect.any(Number), kotNumber: a.round.kotNumber, error: null,
+      token: expect.any(Number), kotNumber: a.round.kotNumber, error: null, askedAgain: false,
     });
     expect(r).toMatchObject({ missed: [], failed: [], unreported: [], minAppVersion: "0.1.0" });
   });

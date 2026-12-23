@@ -52,6 +52,8 @@ export interface Job {
   at: Date;
   ticket: PrintableTicket;
   offer: Offer;
+  /** When somebody last pressed Print again, if that is still to be done. */
+  requestedAt: Date | null;
   /** This machine's, oldest first. */
   receipts: Receipt[];
 }
@@ -273,14 +275,14 @@ export class JobsService {
     const events = await this.prisma.db.$queryRaw<
       {
         id: bigint; kind: string; data: unknown; at: Date;
-        requested: boolean; kotId: bigint | null; kotAt: Date | null; now: Date;
+        requestedAt: Date | null; kotId: bigint | null; kotAt: Date | null; now: Date;
       }[]
     >`
       SELECT e.id, e.kind, e.data, e.at, now() AS now,
              k.id AS "kotId", k.at AS "kotAt",
-             EXISTS (SELECT 1 FROM print_requests q
-                      WHERE q.station_id = ${stationId}::uuid AND q.event_id = e.id
-                        AND q.fulfilled_at IS NULL) AS requested
+             (SELECT q.created_at FROM print_requests q
+               WHERE q.station_id = ${stationId}::uuid AND q.event_id = e.id
+                 AND q.fulfilled_at IS NULL) AS "requestedAt"
       FROM order_events e
       LEFT JOIN LATERAL (
         SELECT f.id, f.at FROM order_events f
@@ -315,10 +317,10 @@ export class JobsService {
         now: e.now,
         stationCreatedAt: station.createdAt,
         receipts: mine,
-        requested: e.requested,
+        requested: e.requestedAt !== null,
         kot: e.kotId !== null && e.kotAt ? { at: e.kotAt, receipts: receipts.get(e.kotId) ?? [] } : null,
       });
-      return [{ eventId: e.id, at: e.at, ticket, offer, receipts: mine }];
+      return [{ eventId: e.id, at: e.at, ticket, offer, requestedAt: e.requestedAt, receipts: mine }];
     });
   }
 
@@ -349,6 +351,7 @@ const toBase64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
 
 function toRow(j: Job): JobRow {
   const { tableLabel, token, kotNumber } = j.ticket.contents;
+  const latest = j.receipts.at(-1);
   return {
     eventId: j.eventId.toString(),
     type: j.ticket.type,
@@ -356,6 +359,7 @@ function toRow(j: Job): JobRow {
     tableLabel,
     token,
     kotNumber,
-    error: j.receipts.at(-1)?.error ?? null,
+    error: latest?.error ?? null,
+    askedAgain: j.requestedAt !== null && (!latest || j.requestedAt > latest.claimedAt),
   };
 }
