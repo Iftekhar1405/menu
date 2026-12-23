@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { printerSchema, type PrinterInput } from "@menu/shared";
 import type { StoragePort } from "@menu/print-agent";
 import { fileStorage } from "@menu/print-agent/node";
+import type { TriedUpdate } from "./update-policy";
 
 export type Language = "en" | "hi";
 
@@ -13,6 +14,8 @@ export interface Config {
   language: Language | null;
   /** Written in by hand on our own PCs, to get releases before the shops. */
   channel: "test" | null;
+  /** The last update this PC began to install. */
+  updateTried?: TriedUpdate;
 }
 
 /** Windows' encryption for this user on this PC. Undoing it throws elsewhere. */
@@ -44,7 +47,11 @@ export function createStore(dir: string, crypt: Crypt): Store {
       // Damaged. The shop chooses its printer again.
     }
     const printer = printerSchema.safeParse(c.printer);
+    const tried = Object(c.updateTried);
     return {
+      ...(typeof tried.version === "string" && typeof tried.at === "number"
+        ? { updateTried: { version: tried.version, at: tried.at } }
+        : {}),
       stationName: typeof c.stationName === "string" ? c.stationName : null,
       printer: printer.success ? printer.data : null,
       language: c.language === "en" || c.language === "hi" ? c.language : null,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mayCheck, mayInstall } from "./update-policy";
+import { mayCheck, mayInstall, triedLately } from "./update-policy";
 
 const MIN = 60_000;
 
@@ -20,4 +20,14 @@ describe("who gets updates", () => {
     ["an unsigned one on our own test PCs", { packaged: true, signed: false, channel: "test" as const }, true],
     ["one run from the source", { packaged: false, signed: true, channel: "test" as const }, false],
   ])("%s", (_, who, may) => expect(mayCheck(who)).toBe(may));
+});
+
+describe("an update that did not install", () => {
+  const H = 3_600_000;
+  it.each([
+    ["never tried", null, "0.2.0", false],
+    ["tried an hour ago", { version: "0.2.0", at: 100 * H }, "0.2.0", true],
+    ["tried a day ago", { version: "0.2.0", at: 77 * H }, "0.2.0", false],
+    ["a newer one", { version: "0.2.0", at: 100 * H }, "0.3.0", false],
+  ])("%s", (_, tried, version, lately) => expect(triedLately(tried, version, 101 * H)).toBe(lately));
 });

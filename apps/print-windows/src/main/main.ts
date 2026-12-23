@@ -256,6 +256,8 @@ async function run() {
       preReleases: config.channel === "test",
       idleSince: () => controller.idleSince(),
       now: () => nodeClock.monotonic(),
+      tried: config.updateTried ?? null,
+      trying: (updateTried) => store.saveConfig({ updateTried }),
       log,
       async finish() {
         quitting = true;
