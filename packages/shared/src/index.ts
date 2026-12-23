@@ -9,4 +9,6 @@ export * from "./printing";
 export * from "./escpos/bytes";
 export * from "./escpos/layout";
 export * from "./escpos/tickets";
+export * from "./kot";
+export * from "./escpos/kot-tickets";
 export * from "./brand";
