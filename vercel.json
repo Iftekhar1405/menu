@@ -8,7 +8,7 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 30,
-      "includeFiles": "node_modules/.pnpm/{@prisma+client@*/node_modules/.prisma/client/*,pdfkit@*/node_modules/pdfkit/js/data/**,@resvg+resvg-js-linux-*/node_modules/@resvg/*/*.node,@node-rs+argon2-linux-*/node_modules/@node-rs/*/*.node}"
+      "includeFiles": "{apps/api/assets/fonts/*,node_modules/.pnpm/{@prisma+client@*/node_modules/.prisma/client/*,pdfkit@*/node_modules/pdfkit/js/data/**,@resvg+resvg-js-linux-*/node_modules/@resvg/*/*.node,@node-rs+argon2-linux-*/node_modules/@node-rs/*/*.node}}"
     }
   },
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }]

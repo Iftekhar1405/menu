@@ -73,6 +73,13 @@ export class EscPos {
     return this.push(ESC, 0x40);
   }
 
+  /** Bytes that are already a command, such as a bitmap. */
+  raw(b: Uint8Array): this {
+    // Not a spread: a tall bitmap is more arguments than a call may take.
+    for (const x of b) this.parts.push(x);
+    return this;
+  }
+
   text(s: string): this {
     for (const ch of toCp437(s)) this.parts.push(ch.charCodeAt(0));
     return this;

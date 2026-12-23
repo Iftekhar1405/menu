@@ -1,6 +1,7 @@
 import type { KotContents, KotLine } from "../kot";
 import { EscPos, toCp437 } from "./bytes";
 import { centre, columnsFor, rule, twoCol, wrap, type PaperWidth } from "./layout";
+import { needsRaster, rasterBytes, withoutDecoration, type RasterLine } from "./raster";
 import { formatTicketClock } from "./tickets";
 
 /** Whether an earlier copy of this ticket did, or may have, come out. */
@@ -17,9 +18,16 @@ const LABEL: Record<Exclude<KotLabel, "none">, string> = {
   duplicate: "*** MAY BE A DUPLICATE - CHECK ***",
 };
 const CANCELLED = "*** CANCELLED ***";
+/** Never a blank: a cook can look up a name, not a gap. */
+const UNPRINTABLE = "[name not printable - see board]";
 
-export function encodeKotPaper(p: KotPaper, width: PaperWidth): Uint8Array {
-  const t = new KotWriter(columnsFor(width));
+/** Without `raster`, text the printer cannot show is called unprintable. */
+export function encodeKotPaper(
+  p: KotPaper,
+  width: PaperWidth,
+  raster: RasterLine = () => null,
+): Uint8Array {
+  const t = new KotWriter(columnsFor(width), raster);
   switch (p.kind) {
     case "kot":
       return t.kot(p.contents, p.label, p.cancelled);
@@ -32,26 +40,67 @@ export function encodeKotPaper(p: KotPaper, width: PaperWidth): Uint8Array {
 
 class KotWriter {
   private readonly p = new EscPos().init();
-  constructor(private readonly cols: number) {}
+  private tall = false;
 
-  /** Folded before it is measured: "…" becomes three characters. */
-  private wrapped(text: string, indent = 0): void {
-    for (const l of wrap(toCp437(text), this.cols, indent)) this.p.line(l);
+  constructor(
+    private readonly cols: number,
+    private readonly raster: RasterLine,
+  ) {}
+
+  /**
+   * One piece of text that may contain anything a person typed.
+   *
+   * `before` and `after` are ours and always printable, so they survive when
+   * `text` does not: "3 x [name not printable - see board]".
+   */
+  private typed(
+    before: string,
+    text: string,
+    after = "",
+    o: { margin?: number; hang?: number; align?: "left" | "center" } = {},
+  ): void {
+    const { margin = 0, hang = 0, align = "left" } = o;
+    const clean = withoutDecoration(text);
+
+    if (needsRaster(clean)) {
+      const drawn = this.raster(before + clean + after, {
+        dots: this.cols === 48 ? 576 : 384,
+        tall: this.tall,
+        align,
+        // A text column is 12 dots on both rolls.
+        indent: margin * 12,
+      });
+      if (drawn) {
+        this.p.raw(rasterBytes(drawn));
+        return;
+      }
+    }
+
+    const shown = needsRaster(clean) ? UNPRINTABLE : toCp437(clean);
+    // Folded before it is measured: "…" becomes three characters.
+    for (const l of wrap(before + shown + after, this.cols - margin, hang)) {
+      this.p.line(align === "center" ? centre(l, this.cols) : " ".repeat(margin) + l);
+    }
   }
 
   private centred(text: string): void {
-    for (const l of wrap(toCp437(text), this.cols)) this.p.line(centre(l, this.cols));
+    this.typed("", text, "", { align: "center" });
+  }
+
+  private doubleHeight(on: boolean): void {
+    this.tall = on;
+    this.p.doubleHeight(on);
   }
 
   private header(c: KotContents): void {
     this.p.line(rule(this.cols));
     const token = `TOKEN ${c.token}`;
-    const table = `TABLE ${toCp437(c.tableLabel)}`;
-    if (token.length + 1 + table.length <= this.cols) {
+    const table = `TABLE ${toCp437(withoutDecoration(c.tableLabel))}`;
+    if (!needsRaster(c.tableLabel) && token.length + 1 + table.length <= this.cols) {
       this.p.line(twoCol(token, table, this.cols));
     } else {
       this.p.line(token);
-      this.wrapped(table);
+      this.typed("TABLE ", c.tableLabel);
     }
     if (c.seq > 1) this.centred(`*** ROUND ${c.seq} - NEW ITEMS ***`);
     if (c.isRunning) this.centred("** RUNNING TABLE **");
@@ -64,14 +113,12 @@ class KotWriter {
   }
 
   private items(items: KotLine[]): void {
-    this.p.doubleHeight(true);
+    this.doubleHeight(true);
     for (const i of items) {
-      this.wrapped(`${i.quantity} x ${i.name}`, 4);
-      if (i.variant) {
-        for (const l of wrap(`(${toCp437(i.variant)})`, this.cols - 4)) this.p.line(`    ${l}`);
-      }
+      this.typed(`${i.quantity} x `, i.name, "", { hang: 4 });
+      if (i.variant) this.typed("(", i.variant, ")", { margin: 4 });
     }
-    this.p.doubleHeight(false);
+    this.doubleHeight(false);
   }
 
   private total(items: KotLine[]): void {
@@ -85,7 +132,7 @@ class KotWriter {
     this.label(label);
     this.p.line();
     this.items(c.items);
-    if (c.note) this.wrapped(`>> ${c.note}`, 3);
+    if (c.note) this.typed(">> ", c.note, "", { hang: 3 });
     if (cancelled.length > 0) {
       this.p.line();
       this.centred(CANCELLED);
@@ -97,9 +144,9 @@ class KotWriter {
 
   voidSlip(c: KotContents, label: KotLabel): Uint8Array {
     this.p.line(rule(this.cols));
-    this.p.doubleHeight(true);
+    this.doubleHeight(true);
     this.centred(CANCELLED);
-    this.p.doubleHeight(false);
+    this.doubleHeight(false);
     this.header(c);
     this.label(label);
     this.p.line();
