@@ -158,6 +158,16 @@ describe("dismissing", () => {
 });
 
 describe("print again from the board", () => {
+  it("sends a deliberate copy to every machine, though one of them never had the first", async () => {
+    const bar = await machine("Bar PC");
+    const f = await naan();
+    await prints(pc, f.kot);
+    await ago(f.kot, 300);
+    await dismiss(f.kot);
+    expect((await ask({ roundId: f.round.id }, kitchen)).body).toEqual({ machines: 2 });
+    expect((await requests()).map((r) => r.s).sort()).toEqual([pc.id, bar.id].sort());
+  });
+
   it("sends one that printed everywhere to every machine, by its round", async () => {
     const bar = await machine("Bar PC");
     const f = await naan();

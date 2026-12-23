@@ -72,7 +72,11 @@ export class ProblemsService {
     };
   }
 
-  /** To the machines it did not print on. If it printed on all of them, to all. */
+  /**
+   * From a warning, to the machines it did not print on. By its round, which
+   * is somebody wanting a copy, to every machine: the paper that was lost is
+   * the one that did print.
+   */
   async printAgain(
     userId: string,
     businessId: string,
@@ -97,7 +101,7 @@ export class ProblemsService {
       const j = byMachine.get(m.id)![0]!;
       return UNPRINTED.has(j.offer) && !cameOut(j);
     });
-    const asked = without.length > 0 ? without : machines;
+    const asked = "eventId" in body && without.length > 0 ? without : machines;
     for (const m of asked) {
       await fromFunction(() =>
         this.prisma.db.$queryRaw`
