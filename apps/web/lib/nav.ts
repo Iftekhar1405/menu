@@ -48,18 +48,12 @@ export function navFor(role: Role): NavItem[] {
   }
 }
 
-/**
- * `/station` is reachable by every role but appears in no one's sidebar: it
- * is the screen that stays open on a shop machine all day, reached by a
- * bookmark on that machine rather than by navigating in from a staff
- * member's own session. `navFor` deliberately does not offer it.
- */
 const ALLOWED: Record<Role, string[]> = {
-  kitchen: ["/orders", "/dishes", "/account", "/change-pin", "/station"],
+  kitchen: ["/orders", "/dishes", "/account", "/change-pin"],
   owner: ["/dashboard", "/orders", "/menu", "/tables", "/billing",
-          "/appearance", "/qr", "/merch", "/settings", "/tutorial", "/account", "/change-pin", "/station"],
+          "/appearance", "/qr", "/merch", "/settings", "/tutorial", "/account", "/change-pin"],
   platform_admin: ["/dashboard", "/orders", "/menu", "/tables", "/billing",
-                   "/appearance", "/qr", "/merch", "/settings", "/tutorial", "/admin", "/account", "/change-pin", "/station"],
+                   "/appearance", "/qr", "/merch", "/settings", "/tutorial", "/admin", "/account", "/change-pin"],
 };
 
 /**

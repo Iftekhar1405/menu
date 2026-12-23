@@ -295,28 +295,3 @@ export type StationCreateInput = z.infer<typeof stationCreateSchema>;
 
 export const stationRenameSchema = stationCreateSchema;
 export type StationRenameInput = StationCreateInput;
-
-export const stationOutputSchema = z.object({
-  job: z.enum(["token", "kitchen", "bill"]),
-  deviceLabel: z.string().trim().min(1).max(120),
-  /// vendorId:productId:serial, as the browser reported it.
-  deviceKey: z.string().trim().min(1).max(200),
-  transport: z.enum(["usb", "serial"]),
-  paperWidth: z.union([z.literal(58), z.literal(80)]),
-});
-export type StationOutputInput = z.infer<typeof stationOutputSchema>;
-
-export const claimSchema = z.object({
-  /** order_events.id as a string — it is a bigint. */
-  eventId: z.string().regex(/^\d+$/),
-  job: z.enum(["token", "kitchen", "bill"]),
-  /** A reprint takes the next attempt number rather than colliding. */
-  reprint: z.boolean().optional(),
-});
-export type ClaimInput = z.infer<typeof claimSchema>;
-
-export const receiptResultSchema = z.object({
-  status: z.enum(["printed", "failed"]),
-  error: z.string().max(500).optional(),
-});
-export type ReceiptResultInput = z.infer<typeof receiptResultSchema>;

@@ -7,7 +7,7 @@ import { SITE_URL } from "@/lib/site";
  */
 const PRIVATE = [
   "/order", "/dashboard", "/orders", "/menu", "/tables", "/billing", "/appearance",
-  "/templates", "/qr", "/merch", "/settings", "/station", "/dishes", "/admin",
+  "/templates", "/qr", "/merch", "/settings", "/dishes", "/admin",
   "/tutorial", "/change-pin", "/login", "/signup", "/forgot-pin",
 ];
 

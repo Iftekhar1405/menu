@@ -57,6 +57,21 @@ const makeCode = async (body: object = { name: "Kitchen PC" }) => {
 const pair = (code: string, headers = from()) =>
   api.call("POST", "/print-agent/v1/pair", { body: { code, platform: "windows", appVersion: "0.1.0" }, headers });
 
+it("leaves staff no way to print from a browser, only to manage machines", async () => {
+  const s = (await v.machine("Managed PC")).id;
+  const at = (method: string, path: string, body?: object) =>
+    api.call(method, `/businesses/${v.biz}/stations${path}`, { token: owner, body });
+  const gone = [
+    await at("POST", "", { name: "Tab" }), await at("POST", `/${s}/outputs`, {}), await at("DELETE", `/${s}/outputs/kitchen`),
+    await at("GET", `/${s}/pending`), await at("POST", `/${s}/receipts`, {}), await at("POST", `/${s}/receipts/1/result`, {}),
+  ];
+  // Nest's own words for a route that does not exist, not one of ours.
+  for (const r of gone) expect(r.body.message).toMatch(/^Cannot (GET|POST|DELETE)/);
+  expect((await at("PATCH", `/${s}`, { name: "Renamed PC" })).body.name).toBe("Renamed PC");
+  expect((await at("DELETE", `/${s}`)).status).toBe(204);
+  expect((await at("GET", "")).body.some((m: { id: string }) => m.id === s)).toBe(false);
+});
+
 describe("making a code", () => {
   it("gives the owner eight clear characters, good for ten minutes", async () => {
     const { code, expiresAt } = await makeCode();

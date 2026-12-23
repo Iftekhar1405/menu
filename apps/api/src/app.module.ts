@@ -36,7 +36,6 @@ import { WebPushSender } from "./notifications/web-push.sender";
 import { StaffController } from "./staff/staff.controller";
 import { StaffService } from "./staff/staff.service";
 import { PrintingController } from "./printing/printing.controller";
-import { ReceiptsService } from "./printing/receipts.service";
 import { StationsService } from "./printing/stations.service";
 import { PairController, PrinterCodesController } from "./print-agent/pairing.controller";
 import { JobsService } from "./print-agent/jobs.service";
@@ -88,7 +87,6 @@ import { PairingService } from "./print-agent/pairing.service";
     WebPushSender,
     StaffService,
     StationsService,
-    ReceiptsService,
     PairingService,
     JobsService,
     ProblemsService,

@@ -49,13 +49,9 @@ describe("navigation by role", () => {
     expect(canSee("owner", "/dishes")).toBe(false);
   });
 
-  it("lets every role reach the station screen without listing it in anyone's nav", () => {
-    // The machine that stays open at the counter all day is reached by its
-    // own bookmark, not by navigating in from a staff member's session —
-    // so it must pass canSee without ever showing up in navFor.
+  it("has no screen that prints from a browser tab any more", () => {
     for (const role of ["owner", "kitchen", "platform_admin"] as const) {
-      expect(canSee(role, "/station")).toBe(true);
-      expect(navFor(role).map((i) => i.href)).not.toContain("/station");
+      expect(canSee(role, "/station")).toBe(false);
     }
   });
 });
@@ -76,7 +72,3 @@ describe("the printing settings screen", () => {
     expect(navFor("owner").map((n) => n.href)).not.toContain("/settings/printing");
   });
 });
-
-// Note: the /station screen's own nav test already exists, written by
-// Task 13 — it asserts every role can reach the page and that it appears
-// in nobody's sidebar. Do not duplicate it.
