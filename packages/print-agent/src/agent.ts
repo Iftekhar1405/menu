@@ -57,6 +57,8 @@ export function createAgent(ports: AgentPorts, events: AgentEvents): Agent {
   let woken = false;
   let sleeping: { cancel(): void } | null = null;
 
+  /** Asked for by a person, and heard: each press gets one try straight away. */
+  const heard = new Set<string>();
   /** When each queued ticket went in, by the clock that only goes up. */
   const queuedAt = new Map<string, number>();
   /** A ticket the server would not hand over, and what it said. */
@@ -339,6 +341,13 @@ export function createAgent(ports: AgentPorts, events: AgentEvents): Agent {
       return 0;
     }
 
+    for (const { eventId, askedAgain } of jobs.waiting) {
+      if (!askedAgain) heard.delete(eventId);
+      else if (!heard.has(eventId)) {
+        heard.add(eventId);
+        retries.delete(eventId);
+      }
+    }
     const wanted = [
       ...journal.all().filter((e) => e.state === "claimed").map((e) => ({ row: e.row, leftover: true })),
       ...jobs.waiting.filter((j) => !journal.has(j.eventId)).map((row) => ({ row, leftover: false })),

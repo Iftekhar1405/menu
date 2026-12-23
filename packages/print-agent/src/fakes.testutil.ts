@@ -36,7 +36,7 @@ export class FakeClock implements ClockPort {
 
 /** Behaves as the real endpoints do: see apps/api/src/print-agent. */
 export class FakeServer implements ApiPort {
-  tickets = new Map<string, { row: JobRow; status: string; attempt: number; asked: boolean; missed: boolean; receipts: string[] }>();
+  tickets = new Map<string, { row: JobRow; status: string; attempt: number; asked: boolean; pressed: boolean; missed: boolean; receipts: string[] }>();
   reports: { receiptId: string; result: ResultBody }[] = [];
   claims: string[] = [];
   states: string[] = [];
@@ -49,7 +49,7 @@ export class FakeServer implements ApiPort {
 
   fire(eventId: string, table = `T${eventId}`) {
     const row: JobRow = { eventId, type: "kot", at: "2026-12-23T12:00:00.000Z", tableLabel: table, token: 1, kotNumber: Number(eventId), error: null, askedAgain: false };
-    this.tickets.set(eventId, { row, status: "waiting", attempt: 0, asked: false, missed: false, receipts: [] });
+    this.tickets.set(eventId, { row, status: "waiting", attempt: 0, asked: false, pressed: false, missed: false, receipts: [] });
   }
   private trip(call: "jobs" | "claim" | "report") {
     const f = this.fail[call];
@@ -59,7 +59,7 @@ export class FakeServer implements ApiPort {
   async jobs(state: string): Promise<JobsResponse> {
     this.trip("jobs");
     this.states.push(state);
-    const rows = (s: string) => [...this.tickets.values()].filter((t) => t.status === s).map((t) => ({ ...t.row, askedAgain: t.asked }));
+    const rows = (s: string) => [...this.tickets.values()].filter((t) => t.status === s).map((t) => ({ ...t.row, askedAgain: t.asked || t.pressed }));
     return { waiting: rows("waiting"), missed: rows("missed"), failed: rows("failed"), unreported: rows("held"), now: this.now, realtime: this.realtime, minAppVersion: "0.1.0" };
   }
   async claim(eventId: string): Promise<ClaimResponse> {
@@ -69,6 +69,7 @@ export class FakeServer implements ApiPort {
     if (!t || (t.status !== "waiting" && t.status !== "held")) throw new ApiError(409, "not waiting");
     if (t.status === "waiting") {
       t.attempt++;
+      t.pressed = false;
       t.status = "held";
       t.receipts.push(`${eventId}/${t.attempt}`);
     }
@@ -89,7 +90,7 @@ export class FakeServer implements ApiPort {
   async printAgain(eventId: string) {
     const t = this.tickets.get(eventId)!;
     if (t.status === "held") t.asked = true;
-    else t.status = "waiting";
+    else { t.status = "waiting"; t.pressed = true; }
   }
   said(eventId: string) { return this.reports.filter((r) => r.receiptId.startsWith(`${eventId}/`)).map((r) => r.result.status); }
 }

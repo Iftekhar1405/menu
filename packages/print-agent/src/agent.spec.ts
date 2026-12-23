@@ -271,6 +271,25 @@ describe("when the printer fails", () => {
     expect(r.printer.printed).toEqual(["ticket 1 #2"]);
   });
 
+  it("prints on the next look when somebody asks at the board, not when its own wait is over", async () => {
+    r.printer.next = Array.from({ length: 5 }, () => ({ state: "refused" as const, error: "off" }));
+    r.server.fire("1");
+    await r.start(); await r.run(170_000);
+    const before = r.printer.submitted.length;
+    await r.server.printAgain("1"); await r.run(5_000);
+    expect(r.printer.submitted).toHaveLength(before + 1);
+    await r.run(5_000);
+    expect(r.printer.submitted).toHaveLength(before + 1);
+  });
+
+  it("does not hammer the server when what was asked for is refused", async () => {
+    r.server.fire("1"); await r.server.printAgain("1");
+    let tries = 0;
+    r.server.claim = async () => { tries++; throw new ApiError(409, "Choose a printer first"); };
+    await r.start(); await r.run(60_000);
+    expect(tries).toBeLessThanOrEqual(4);
+  });
+
   it("sends nothing it could not write down first", async () => {
     r.server.fire("1"); r.storage.broken = true;
     await r.start(); await r.run(20_000);
