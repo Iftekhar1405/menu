@@ -38,6 +38,8 @@ import { StaffService } from "./staff/staff.service";
 import { PrintingController } from "./printing/printing.controller";
 import { ReceiptsService } from "./printing/receipts.service";
 import { StationsService } from "./printing/stations.service";
+import { PairController, PrinterCodesController } from "./print-agent/pairing.controller";
+import { PairingService } from "./print-agent/pairing.service";
 
 @Module({
   imports: [PrismaModule, OtpChannelsModule, AuthModule, JwtModule.register({})],
@@ -58,6 +60,8 @@ import { StationsService } from "./printing/stations.service";
     NotificationsController,
     StaffController,
     PrintingController,
+    PrinterCodesController,
+    PairController,
   ],
   providers: [
     HealthService,
@@ -79,6 +83,7 @@ import { StationsService } from "./printing/stations.service";
     StaffService,
     StationsService,
     ReceiptsService,
+    PairingService,
     // Authenticated by default: a new controller is protected unless it
     // explicitly opts out with @Public.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
