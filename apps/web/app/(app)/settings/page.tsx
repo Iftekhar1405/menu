@@ -261,8 +261,8 @@ export default function SettingsPage() {
       <section className="mt-10 rounded-2xl border border-line bg-surface p-5">
         <h2 className="font-display text-[15px] font-semibold text-ink">Printing</h2>
         <p className="mt-1 text-[13.5px] leading-relaxed text-muted">
-          Set up the machines and printers that turn an accepted order into a
-          token slip, a kitchen ticket, and a bill.
+          Set up the PC and printer that print a kitchen ticket for every order
+          you accept.
         </p>
         <Link
           href="/settings/printing"

@@ -13,6 +13,8 @@ export const printerCodeSchema = z.union([
 export type PrinterCodeInput = z.infer<typeof printerCodeSchema>;
 
 export interface PrinterCode {
+  /** For asking whether it has been used. */
+  id: string;
   code: string;
   expiresAt: string;
 }

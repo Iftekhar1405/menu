@@ -6,6 +6,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { newCode, newToken, sha256 } from "./secrets";
 
 const CODE_TTL_MS = 10 * 60_000;
+const isUuid = (s: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
 
 @Injectable()
 export class PairingService {
@@ -28,7 +29,8 @@ export class PairingService {
 
     const code = newCode();
     const expiresAt = new Date(Date.now() + CODE_TTL_MS);
-    await this.prisma.db.printPairingCode.create({
+    const { id } = await this.prisma.db.printPairingCode.create({
+      select: { id: true },
       data: {
         businessId,
         stationId,
@@ -37,7 +39,17 @@ export class PairingService {
         expiresAt,
       },
     });
-    return { code, expiresAt: expiresAt.toISOString() };
+    return { id, code, expiresAt: expiresAt.toISOString() };
+  }
+
+  /** How the settings page notices that somebody has typed it in. */
+  async codeUsed(userId: string, businessId: string, id: string): Promise<{ used: boolean }> {
+    await this.businesses.assertAccess(userId, businessId, { allow: ["owner"] });
+    const code = isUuid(id)
+      ? await this.prisma.db.printPairingCode.findFirst({ where: { id, businessId }, select: { usedAt: true } })
+      : null;
+    if (!code) throw new NotFoundException("Code not found");
+    return { used: code.usedAt !== null };
   }
 
   /**

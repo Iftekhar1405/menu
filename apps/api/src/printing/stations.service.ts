@@ -107,7 +107,8 @@ export class StationsService {
       allow: [...STATION_ROLES.allow],
     });
     return this.prisma.db.printStation.findMany({
-      where: { businessId, revokedAt: null },
+      // Without a platform it was a browser tab, from before there was an app.
+      where: { businessId, revokedAt: null, platform: { not: null } },
       include: { outputs: true },
       orderBy: { createdAt: "asc" },
     });

@@ -66,6 +66,26 @@ describe("making a code", () => {
     expect(minutes).toBeLessThanOrEqual(10);
   });
 
+  it("tells the owner when it has been used, and nobody else", async () => {
+    const made = await api.call("POST", `/businesses/${v.biz}/printer-codes`, { token: owner, body: { name: "Kitchen PC" } });
+    const used = (token = owner) => api.call("GET", `/businesses/${v.biz}/printer-codes/${made.body.id}`, { token });
+    expect((await used()).body).toEqual({ used: false });
+    await pair(made.body.code);
+    expect((await used()).body).toEqual({ used: true });
+    expect((await used(kitchen)).status).toBe(404);
+    expect((await api.call("GET", `/businesses/${v.biz}/printer-codes/nonsense`, { token: owner })).status).toBe(404);
+  });
+
+  it("lists the machine that used it, and not the browser tabs of before", async () => {
+    await v.admin.query("INSERT INTO print_stations (business_id, name, updated_at) VALUES ($1, 'Old Chrome tab', now())", [v.biz]);
+    await pair((await makeCode({ name: "Listed PC" })).code);
+    const { body } = await api.call("GET", `/businesses/${v.biz}/stations`, { token: owner });
+    expect(body.find((s: { name: string }) => s.name === "Listed PC")).toMatchObject({
+      platform: "windows", appVersion: "0.1.0", printerState: null, printerError: null, pendingVersion: null, outputs: [],
+    });
+    expect(body.some((s: { name: string }) => s.name === "Old Chrome tab")).toBe(false);
+  });
+
   it("is not for the kitchen", async () => {
     const r = await api.call("POST", `/businesses/${v.biz}/printer-codes`, { token: kitchen, body: { name: "Mine" } });
     expect(r.status).toBe(404);

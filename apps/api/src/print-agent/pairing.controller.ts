@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Post, Req } from "@nestjs/common";
+import { Body, Controller, Get, Param, Post, Req } from "@nestjs/common";
 import {
   pairSchema,
   printerCodeSchema,
@@ -23,6 +23,11 @@ export class PrinterCodesController {
     @Body(new ZodBody(printerCodeSchema)) body: PrinterCodeInput,
   ) {
     return this.pairing.createCode(user.id, bid, body);
+  }
+
+  @Get(":id")
+  used(@CurrentUser() user: RequestUser, @Param("bid") bid: string, @Param("id") id: string) {
+    return this.pairing.codeUsed(user.id, bid, id);
   }
 }
 
