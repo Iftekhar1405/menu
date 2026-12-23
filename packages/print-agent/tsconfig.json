@@ -19,5 +19,5 @@
     "forceConsistentCasingInFileNames": true
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.spec.ts", "src/**/*.testutil.ts"]
+  "exclude": ["src/node/**", "src/**/*.spec.ts", "src/**/*.testutil.ts"]
 }

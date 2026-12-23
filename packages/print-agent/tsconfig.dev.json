@@ -1,0 +1,7 @@
+{
+  // Checks everything that runs on Node, tools included. Emits nothing.
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": { "rootDir": ".", "noEmit": true, "module": "ESNext", "moduleResolution": "Bundler" },
+  "include": ["src/node/**/*.ts", "dev/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts"]
+}

@@ -1,0 +1,7 @@
+{
+  // The parts that do need Node, apart from the core that must not.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["src/node/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts"]
+}

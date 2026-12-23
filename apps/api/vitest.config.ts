@@ -6,7 +6,7 @@ export default defineConfig({
   // compiler drops them, so a spec that boots the app needs this one.
   plugins: [swc.vite({ module: { type: "es6" } })],
   test: {
-    include: ["src/**/*.spec.ts"],
+    include: ["src/**/*.spec.ts", "test/**/*.spec.ts"],
     environment: "node",
   },
 });

@@ -8,7 +8,7 @@ import { AppModule } from "../app.module";
 export class TestApi {
   private constructor(
     readonly app: INestApplication,
-    private readonly base: string,
+    readonly base: string,
   ) {}
 
   static async start(extra: { controllers?: Type[] } = {}): Promise<TestApi> {
