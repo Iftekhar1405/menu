@@ -37,6 +37,9 @@ export function translatePgError(err: unknown): never {
   if (/no such event/.test(message)) {
     throw new NotFoundException("Event not found");
   }
+  if (/no such ticket/.test(message)) {
+    throw new NotFoundException("Ticket not found");
+  }
   const match = /ERROR: (.+)/.exec(message);
   if (match) throw new BadRequestException(cleanPgMessage(match[1]!));
   throw err instanceof Error ? err : new Error(message);

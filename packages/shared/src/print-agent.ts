@@ -69,3 +69,41 @@ export interface JobsResponse {
   realtime: { url: string; anonKey: string; topic: string } | null;
   minAppVersion: string;
 }
+
+const eventId = z.string().regex(/^\d{1,18}$/);
+export const claimJobSchema = z.object({ eventId });
+export type ClaimJobInput = z.infer<typeof claimJobSchema>;
+
+export type ClaimResponse =
+  /** `bytes` is base64, finished for this machine's printer. */
+  | { receiptId: string; attempt: number; bytes: string }
+  /** Everything on it was cancelled before it printed. Nothing to do. */
+  | { skipped: true };
+
+/**
+ * - queued:    Windows has it and no paper has come out yet
+ * - printed:   the printer took all of it
+ * - failed:    none of it can have come out
+ * - uncertain: some or all of it may have
+ */
+export const resultSchema = z.object({
+  status: z.enum(["queued", "printed", "failed", "uncertain"]),
+  error: z.string().max(300).optional(),
+  /** False when trying again by itself would be wrong or useless. */
+  retryable: z.boolean().optional(),
+});
+export type ResultBody = z.infer<typeof resultSchema>;
+
+export const printerSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    transport: z.enum(["windows", "network"]),
+    /** host:port, for a network printer. */
+    address: z.string().regex(/^[\w.-]{1,253}:\d{1,5}$/).optional(),
+    paperWidth: z.union([z.literal(58), z.literal(80)]),
+  })
+  .refine((p) => p.transport !== "network" || p.address, {
+    message: "A network printer needs an address",
+    path: ["address"],
+  });
+export type PrinterInput = z.infer<typeof printerSchema>;

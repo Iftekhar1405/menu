@@ -1,5 +1,14 @@
-import { Controller, Get, Headers, Req } from "@nestjs/common";
-import { printerStates } from "@menu/shared";
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Put, Req } from "@nestjs/common";
+import {
+  claimJobSchema,
+  printerSchema,
+  printerStates,
+  resultSchema,
+  type ClaimJobInput,
+  type PrinterInput,
+  type ResultBody,
+} from "@menu/shared";
+import { ZodBody } from "../common/zod.pipe";
 import { DeviceRoute, type DeviceRequest } from "./device.guard";
 import { JobsService } from "./jobs.service";
 
@@ -24,5 +33,42 @@ export class PrintAgentController {
       appVersion: version && /^[\w.+-]{1,32}$/.test(version) ? version : null,
       printerState: printerStates.find((s) => s === state) ?? null,
     });
+  }
+
+  @Post("claims")
+  @HttpCode(200)
+  claim(@Req() req: DeviceRequest, @Body(new ZodBody(claimJobSchema)) body: ClaimJobInput) {
+    return this.jobs.claim(req.device, body.eventId);
+  }
+
+  @Post("claims/:id/result")
+  @HttpCode(204)
+  async result(
+    @Req() req: DeviceRequest,
+    @Param("id") id: string,
+    @Body(new ZodBody(resultSchema)) body: ResultBody,
+  ) {
+    await this.jobs.report(req.device, id, body);
+  }
+
+  @Post("print-again")
+  @HttpCode(204)
+  async printAgain(
+    @Req() req: DeviceRequest,
+    @Body(new ZodBody(claimJobSchema)) body: ClaimJobInput,
+  ) {
+    await this.jobs.printAgain(req.device, body.eventId);
+  }
+
+  @Put("printer")
+  @HttpCode(204)
+  async printer(@Req() req: DeviceRequest, @Body(new ZodBody(printerSchema)) body: PrinterInput) {
+    await this.jobs.setPrinter(req.device, body);
+  }
+
+  @Post("test")
+  @HttpCode(200)
+  test(@Req() req: DeviceRequest) {
+    return this.jobs.test(req.device);
   }
 }
