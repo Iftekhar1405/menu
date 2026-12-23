@@ -7,6 +7,7 @@ import {
   formatMoney,
   type AccessRole,
   type OrderStatus,
+  type PrintProblem,
 } from "@menu/shared";
 import { api, downloadFile } from "@/lib/api-client";
 import { createFreshness } from "@/lib/freshness";
@@ -22,6 +23,9 @@ import {
   showsMoney,
   statusLabel,
 } from "@/lib/board-actions";
+import { ProblemsStrip } from "@/components/printing/problems-strip";
+import { problemForRound } from "@/lib/printing/problems";
+import { usePrintProblems } from "@/lib/printing/use-print-problems";
 import type { Order, OrderRound } from "@/lib/types";
 
 type Status = OrderStatus;
@@ -78,6 +82,7 @@ function chipClass(status: Status): string {
 export default function OrdersPage() {
   const { current, me } = useSession();
   const confirm = useConfirm();
+  const paper = usePrintProblems(current?.id);
   const [orders, setOrders] = useState<Order[]>([]);
   const [past, setPast] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -290,6 +295,17 @@ export default function OrdersPage() {
     }
   }
 
+  /** For a KOT the kitchen has and has lost. One that never printed needs no asking. */
+  async function reprint(order: Order, round: OrderRound) {
+    const ok = await confirm({
+      title: `Print KOT ${round.kotNumber} again?`,
+      body: `Table ${order.table.label}. ${paper.machines === 1 ? "The copy is" : "Every printer PC prints a copy,"} marked as a reprint.`,
+      confirmLabel: "Print again",
+      tone: "normal",
+    });
+    if (ok) await paper.printAgain({ roundId: round.id }).catch(() => undefined);
+  }
+
   const gridCols =
     "sm:grid sm:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))] sm:gap-4 lg:gap-5";
 
@@ -308,6 +324,12 @@ export default function OrdersPage() {
           {orders.length} open
         </span>
       </header>
+
+      <ProblemsStrip
+        problems={paper.problems}
+        onPrintAgain={paper.printAgain}
+        onDismiss={paper.dismiss}
+      />
 
       {loading ? (
         <p className="text-[14px] text-faint">Loading…</p>
@@ -381,6 +403,11 @@ export default function OrdersPage() {
                           role={role}
                           showMoney={showsMoney(role)}
                           primary={column.status === primary}
+                          problems={paper.problems}
+                          onReprint={paper.machines > 0 ? (round) => void reprint(order, round) : null}
+                          onPrintAgain={(p) =>
+                            void paper.printAgain({ eventId: p.eventId }).catch(() => undefined)
+                          }
                           onAdvanceRound={(round, status) =>
                             void advanceRound(order, round, status)
                           }
@@ -615,6 +642,9 @@ function OrderCard({
   role,
   showMoney,
   primary,
+  problems,
+  onReprint,
+  onPrintAgain,
   onAdvanceRound,
   onClose,
   onCancel,
@@ -630,6 +660,10 @@ function OrderCard({
   role: AccessRole;
   showMoney: boolean;
   primary: boolean;
+  problems: PrintProblem[];
+  /** Null in a shop that prints nothing. */
+  onReprint: ((round: OrderRound) => void) | null;
+  onPrintAgain: (problem: PrintProblem) => void;
   onAdvanceRound: (round: OrderRound, status: Status) => void;
   onClose: () => void;
   onCancel: () => void;
@@ -720,6 +754,8 @@ function OrderCard({
 
       {rounds.map((round) => {
         const action = solo ? null : nextActionFor(role, round.status);
+        const unprinted = problemForRound(problems, round.id);
+        const hasKot = round.status !== "placed" && round.status !== "cancelled";
         return (
           <section
             key={round.id}
@@ -752,6 +788,29 @@ function OrderCard({
                 </li>
               ))}
             </ul>
+            {unprinted ? (
+              <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-[#FDF3F2] py-1 pl-3 pr-1 dark:bg-[rgba(179,38,30,0.12)]">
+                <p className="min-w-0 text-[12.5px] text-[#8C1D18] dark:text-[#F2B8B5]">
+                  <span className="font-semibold">KOT not printed</span>
+                  {" · "}
+                  {unprinted.machines.map((m) => m.name).join(", ")}
+                </p>
+                <Button size="sm" variant="ghost" onClick={() => onPrintAgain(unprinted)}>
+                  Print again
+                </Button>
+              </div>
+            ) : (
+              onReprint &&
+              hasKot && (
+                <button
+                  type="button"
+                  onClick={() => onReprint(round)}
+                  className="mt-1.5 min-h-8 text-[12.5px] text-faint underline-offset-2 hover:text-ink hover:underline"
+                >
+                  Print KOT again
+                </button>
+              )
+            )}
             {action && (
               <div className="mt-2 flex justify-end">
                 <Button
