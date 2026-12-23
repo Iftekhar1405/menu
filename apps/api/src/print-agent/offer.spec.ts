@@ -73,7 +73,9 @@ describe("what a machine does about a ticket", () => {
 
 describe("a cancellation slip", () => {
   const slip = (kot: Input["kot"], i: Partial<Input> = {}) => offer({ type: "void", kot, ...i });
-  const kot = (...s: Receipt["status"][]) => ({ at: ago(120), receipts: s.map((status) => ({ status })) });
+  const kot = (...s: Receipt["status"][]) => ({
+    at: ago(120), receipts: s.map((status) => ({ status })), requestedAt: null, dismissedAt: null,
+  });
 
   it("waits for its KOT, which may yet carry it", () => {
     for (const k of [kot(), kot("failed"), kot("claimed"), kot("queued"), kot("skipped")]) expect(slip(k)).toBe("held");
@@ -87,7 +89,7 @@ describe("a cancellation slip", () => {
   });
 
   it("prints alone when the KOT went to the kitchen before this machine did", () => {
-    expect(slip({ at: ago(90_000), receipts: [] })).toBe("waiting");
+    expect(slip({ ...kot(), at: ago(90_000) })).toBe("waiting");
     expect(slip(null)).toBe("waiting");
   });
 });

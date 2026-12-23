@@ -34,7 +34,13 @@ export interface OfferInput {
   /** When somebody pressed Print again, if nothing has come out since. */
   requestedAt: Date | null;
   /** For a void, its round's KOT and what this machine did with it. */
-  kot: { at: Date; receipts: { status: PrintReceiptStatus }[] } | null;
+  kot: {
+    at: Date;
+    receipts: { status: PrintReceiptStatus }[];
+    requestedAt: Date | null;
+    /** When somebody said the kitchen knows of it, whatever the printer did. */
+    dismissedAt: Date | null;
+  } | null;
 }
 
 /** What one machine should do about one ticket. The order of the rules matters. */
@@ -55,7 +61,12 @@ export function offerFor(i: OfferInput): Offer {
     const kitchenMayHaveIt = i.kot.receipts.some(
       (r) => r.status === "printed" || r.status === "uncertain",
     );
-    if (!kitchenMayHaveIt) return "held";
+    // Told by mouth, before this was cancelled and without a KOT on its way
+    // that could say so.
+    const told = i.kot.dismissedAt;
+    const heardOfIt =
+      told !== null && i.at > told && !(i.kot.requestedAt && i.kot.requestedAt > told);
+    if (!kitchenMayHaveIt && !heardOfIt) return "held";
   }
 
   if (requested) return "waiting";

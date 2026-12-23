@@ -82,10 +82,18 @@ export async function loadTickets(
     const k = key(r.stationId, r.eventId);
     receipts.set(k, [...(receipts.get(k) ?? []), r]);
   }
+  const kotIds = events.flatMap((e) => (e.kotId === null ? [] : [e.kotId]));
+  const dismissed = new Map(
+    kotIds.length === 0
+      ? []
+      : (await db.printDismissal.findMany({ where: { businessId, eventId: { in: kotIds } } })).map(
+          (x) => [x.eventId, x.at] as const,
+        ),
+  );
   const requests = new Map(
     (
       await db.printRequest.findMany({
-        where: { businessId, stationId, fulfilledAt: null, eventId: { in: events.map((e) => e.id) } },
+        where: { businessId, stationId, fulfilledAt: null, eventId: { in: [...events.map((e) => e.id), ...kotIds] } },
       })
     ).map((q) => [key(q.stationId, q.eventId), q.createdAt]),
   );
@@ -105,7 +113,12 @@ export async function loadTickets(
         requestedAt,
         kot:
           e.kotId !== null && e.kotAt
-            ? { at: e.kotAt, receipts: receipts.get(key(station.id, e.kotId)) ?? [] }
+            ? {
+                at: e.kotAt,
+                receipts: receipts.get(key(station.id, e.kotId)) ?? [],
+                requestedAt: requests.get(key(station.id, e.kotId)) ?? null,
+                dismissedAt: dismissed.get(e.kotId) ?? null,
+              }
             : null,
       });
       return [{

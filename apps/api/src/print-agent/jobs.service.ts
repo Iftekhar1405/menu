@@ -110,7 +110,12 @@ export class JobsService {
       if (!open) {
         // Voids nobody has printed because this KOT was still to come. They
         // are on it now, or gone with it.
-        for (const j of voids) if (j.offer === "held") await this.take(device, j, "skipped", "none");
+        const first = !job.receipts.some((r) => r.status === "printed" || r.status === "uncertain");
+        for (const j of voids) {
+          if (j.offer !== "held" && !(first && ["waiting", "missed", "failed"].includes(j.offer))) continue;
+          await this.take(device, j, "skipped", "none");
+          await this.closeRequests(device, j.eventId);
+        }
         if (remaining.length === 0 && label === "none") {
           await this.take(device, job, "skipped", "none");
           await this.closeRequests(device, job.eventId);

@@ -157,6 +157,48 @@ describe("dismissing", () => {
   });
 });
 
+describe("a cancellation after its KOT was dismissed", () => {
+  const offered = async () => (await device(pc.token, "GET", "jobs")).body as { waiting: { eventId: string; type: string }[] };
+
+  it("is for the kitchen to hear, which was told of the KOT by mouth", async () => {
+    const f = await naan();
+    await prints(pc, f.kot, "failed", { retryable: false });
+    await ago(f.kot, 120);
+    await dismiss(f.kot);
+    expect(await ids()).toEqual([]);
+    const slip = await v.take(f, "Naan", 1);
+    expect((await offered()).waiting).toMatchObject([{ eventId: slip, type: "void" }]);
+    await v.admin.query("UPDATE print_dismissals SET at = now() - interval '90 seconds' WHERE event_id = $1", [f.kot]);
+    await ago(slip, 61);
+    expect(await problems()).toMatchObject([{ eventId: slip, type: "void" }]);
+    await prints(pc, slip);
+    expect(await ids()).toEqual([]);
+  });
+
+  it("is not printed a second time when the KOT comes out after all", async () => {
+    const f = await naan();
+    await prints(pc, f.kot, "failed", { retryable: true });
+    await dismiss(f.kot);
+    await v.take(f, "Naan", 1);
+    expect((await offered()).waiting.map((w) => w.type)).toEqual(["kot", "void"]);
+    await prints(pc, f.kot);
+    expect((await offered()).waiting).toEqual([]);
+  });
+
+  it("stays with a KOT that was cancelled from before it was dismissed, or asked for again since", async () => {
+    const f = await naan();
+    await prints(pc, f.kot, "failed", { retryable: false });
+    const before = await v.take(f, "Naan", 1);
+    await ago(f.kot, 120); await ago(before, 100);
+    await dismiss(f.kot);
+    expect((await offered()).waiting).toEqual([]);
+    await v.admin.query("UPDATE print_dismissals SET at = now() - interval '90 seconds' WHERE event_id = $1", [f.kot]);
+    await v.take(f, "Naan", 1);
+    await ask({ eventId: f.kot });
+    expect((await offered()).waiting.map((w) => w.type)).toEqual(["kot"]);
+  });
+});
+
 describe("print again from the board", () => {
   it("sends a deliberate copy to every machine, though one of them never had the first", async () => {
     const bar = await machine("Bar PC");
