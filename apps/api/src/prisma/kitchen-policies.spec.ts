@@ -25,6 +25,8 @@ const KITCHEN_DENIED = [
   "bills", "bill_lines", "order_ratings", "order_item_cancellations",
   "merch_orders", "merch_order_items", "merch_products",
   "menu_views", "review_prompts", "push_subscriptions",
+  // Only an owner may add a machine.
+  "print_pairing_codes",
 ];
 
 let admin: Client;
@@ -297,9 +299,10 @@ describe.skipIf(!process.env.DATABASE_URL)("kitchen policies", () => {
     // kitchen-policies migration — the owner's own counterpart to
     // `business_staff_self_read` — plus `order_rounds_owner` from the
     // order_rounds migration, plus `print_stations_owner`,
-    // `station_outputs_owner` and `print_receipts_owner` from printing.
+    // `station_outputs_owner` and `print_receipts_owner` from printing,
+    // and `print_pairing_codes_owner` and `print_requests_owner` from pairing.
     const owned = r.rows.map((x) => x.tablename as string);
-    expect(owned).toHaveLength(20);
+    expect(owned).toHaveLength(22);
 
     const k = await admin.query(
       `SELECT DISTINCT tablename FROM pg_policies

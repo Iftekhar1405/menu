@@ -71,12 +71,20 @@ enum PrintJob {
 enum PrintTransport {
   usb
   serial
+  windows
+  network
 }
 
 enum PrintReceiptStatus {
   claimed
   printed
   failed
+  /// Windows has it, but no paper has been seen to come out.
+  queued
+  /// It may have printed. The next copy says so.
+  uncertain
+  /// Nothing needed printing.
+  skipped
 }
 
 model User {
@@ -104,6 +112,7 @@ model User {
   refreshTokens  RefreshToken[]
   pushSubscriptions PushSubscription[]
   staffRoles     BusinessStaff[]
+  printRequests PrintRequest[]
 
   @@map("users")
 }
@@ -263,6 +272,8 @@ model Business {
   printStations  PrintStation[]
   stationOutputs StationOutput[]
   printReceipts  PrintReceipt[]
+  pairingCodes   PrintPairingCode[]
+  printRequests  PrintRequest[]
 
   @@index([ownerId])
   @@map("businesses")
@@ -568,6 +579,7 @@ model OrderEvent {
   business Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
   round    OrderRound? @relation(fields: [roundId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   printReceipts PrintReceipt[]
+  printRequests PrintRequest[]
 
   @@index([orderId, id])
   @@index([actorId, id(sort: Desc)])
@@ -827,7 +839,7 @@ model PushSubscription {
 
 // ─── Printing: KOT, bill and token tickets ───────────────────────────────────
 
-/// One machine with a browser tab open on it.
+/// One machine that prints: a paired app, or a browser tab left open.
 model PrintStation {
   id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   businessId String    @map("business_id") @db.Uuid
@@ -838,12 +850,20 @@ model PrintStation {
   /// Revoked, never deleted: the receipts pointing here are the record of
   /// what was printed.
   revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  platform     String?
+  appVersion   String? @map("app_version")
+  /// What the machine last said about its printer.
+  printerState String? @map("printer_state")
+  printerError String? @map("printer_error")
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   business Business        @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   outputs  StationOutput[]
   receipts PrintReceipt[]
+  token    PrintStationToken?
+  codes    PrintPairingCode[]
+  requests PrintRequest[]
 
   @@index([businessId, revokedAt], map: "print_stations_business_idx")
   @@map("print_stations")
@@ -883,6 +903,10 @@ model PrintReceipt {
   claimedAt  DateTime           @default(now()) @map("claimed_at") @db.Timestamptz(6)
   printedAt  DateTime?          @map("printed_at") @db.Timestamptz(6)
   error      String?
+  /// False when trying again cannot help until somebody does something.
+  retryable  Boolean            @default(true)
+  /// none, duplicate or reprint: what was written on this copy.
+  label      String             @default("none")
 
   business Business     @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   station  PrintStation @relation(fields: [stationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -892,4 +916,68 @@ model PrintReceipt {
   @@index([stationId, eventId], map: "print_receipts_station_event_idx")
   @@index([businessId, claimedAt], map: "print_receipts_business_idx")
   @@map("print_receipts")
+}
+
+/// How a paired machine proves who it is. The app role cannot read this
+/// table; only find_print_device and redeem_pairing_code can.
+model PrintStationToken {
+  stationId String   @id @map("station_id") @db.Uuid
+  /// SHA-256, hex. The token itself is never stored.
+  tokenHash String   @unique(map: "print_station_tokens_token_hash_key") @map("token_hash")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  station PrintStation @relation(fields: [stationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("print_station_tokens")
+}
+
+/// A short code an owner reads off the screen and types into the app, once.
+model PrintPairingCode {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessId String    @map("business_id") @db.Uuid
+  /// Set: move this machine to another PC. Null: add one called `name`.
+  stationId  String?   @map("station_id") @db.Uuid
+  name       String?
+  codeHash   String    @unique(map: "print_pairing_codes_code_hash_key") @map("code_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  business Business      @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  station  PrintStation? @relation(fields: [stationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([businessId, createdAt], map: "print_pairing_codes_business_idx")
+  @@map("print_pairing_codes")
+}
+
+/// A wrong code, and where it came from. What stops codes being guessed.
+model PrintPairingAttempt {
+  id     BigInt   @id @default(autoincrement())
+  ipHash String   @map("ip_hash")
+  at     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([ipHash, at], map: "print_pairing_attempts_ip_idx")
+  @@index([at], map: "print_pairing_attempts_at_idx")
+  @@map("print_pairing_attempts")
+}
+
+/// "Print again", open until a copy comes out. A partial unique index in the
+/// migration keeps it to one open request per machine and ticket.
+model PrintRequest {
+  id          BigInt    @id @default(autoincrement())
+  businessId  String    @map("business_id") @db.Uuid
+  stationId   String    @map("station_id") @db.Uuid
+  eventId     BigInt    @map("event_id")
+  requestedBy String?   @map("requested_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  fulfilledAt DateTime? @map("fulfilled_at") @db.Timestamptz(6)
+
+  business  Business     @relation(fields: [businessId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  station   PrintStation @relation(fields: [stationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  event     OrderEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  requester User?        @relation(fields: [requestedBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([stationId, eventId], map: "print_requests_station_event_idx")
+  @@index([businessId, createdAt], map: "print_requests_business_idx")
+  @@map("print_requests")
 }
