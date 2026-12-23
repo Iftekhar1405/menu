@@ -43,6 +43,15 @@ export interface CancellationResult {
   order: PlacedOrder | null;
 }
 
+/**
+ * Whether moving a round prints something: a KOT as it first leaves
+ * `placed`, or a void slip when the kitchen already had one. The same rule
+ * order_rounds_log_status_fn applies when it writes the ticket.
+ */
+function givesKitchenPaper(from: OrderStatus, to: OrderStatus): boolean {
+  if (from === "placed") return KITCHEN_BOARD.includes(to);
+  return to === "cancelled" && OPEN_STATUSES.includes(from);
+}
 
 @Injectable()
 export class OrdersService {
@@ -409,6 +418,23 @@ export class OrdersService {
   }
 
   /**
+   * Tells the table's screens, and the kitchen's when it has new paper.
+   *
+   * After the commit, or a screen or printer that asks at once is answered
+   * with the state from before the change it was told about.
+   *
+   * The kitchen's half stays conditional because it rings a bell. A round
+   * leaving `placed` is also what releases the diner's "New order" row, held
+   * back from the kitchen until then (see notifications/visibility.ts).
+   */
+  private async announceMove(businessId: string, tableId: string, kitchen: boolean): Promise<void> {
+    await this.tenant.afterCommit(() => this.notifications.announceStatus(tableId));
+    if (kitchen) {
+      await this.tenant.afterCommit(() => this.notifications.announceReachedKitchen(businessId));
+    }
+  }
+
+  /**
    * Moves the whole table along — and, at `completed`, closes it.
    *
    * Still the board's one-tap action on an order card, so it keeps its route
@@ -436,7 +462,7 @@ export class OrdersService {
 
     const order = await this.prisma.db.order.findFirst({
       where: { id: orderId, businessId },
-      select: { id: true, status: true },
+      select: { id: true, status: true, rounds: { select: { status: true } } },
     });
     if (!order) throw new NotFoundException("Order not found");
 
@@ -524,21 +550,11 @@ export class OrdersService {
     // The diner's screen is listening on its table's topic. Nothing is
     // stored for them: they need the order's current state, which
     // get_table_order already returns, not a log of how it got there.
-    await this.notifications.announceStatus(updated.tableId);
-
-    // Leaving `placed` is the moment this order becomes the kitchen's. Their
-    // bell has been holding the diner's "New order" row back until now, so it
-    // needs telling — nothing else on this path reaches the staff topic.
-    // Keyed on the move out of `placed` rather than on `accepted` alone,
-    // because the state machine lets an owner skip straight to `preparing`.
-    //
-    // Against the derived status rather than the one asked for, as
-    // setRoundStatus does: where the order ended up is something the
-    // derivation decided from every round, and it is what the kitchen's board
-    // filter and RLS will go on. `next` is only what was requested.
-    if (order.status === "placed" && KITCHEN_BOARD.includes(updated.status)) {
-      await this.notifications.announceReachedKitchen(businessId);
-    }
+    await this.announceMove(
+      businessId,
+      updated.tableId,
+      order.rounds.some((r) => givesKitchenPaper(r.status, next)),
+    );
 
     return updated;
   }
@@ -606,24 +622,12 @@ export class OrdersService {
 
     const updated = await this.orderForBoard(businessId, orderId, role);
 
-    // Unconditionally, not only when the order's derived status moved. The
-    // diner's payload carries the rounds themselves now — "the chai is ready,
-    // the dosa is not" — so accepting KOT 1 while KOT 2 is still waiting
-    // changes their screen without changing the order's status at all. Gating
-    // this on the derived status would leave them staring at a stale screen
-    // in precisely the multi-round case this whole feature exists for. The
-    // ping stores nothing, carries nothing, and swallows its own failures, so
-    // the cost of one the diner did not strictly need is nil.
-    await this.notifications.announceStatus(updated.tableId);
-
-    // The bell is a different matter, and stays conditional. It releases a
-    // notification row that is hidden from the kitchen until the ORDER
-    // reaches their board, so the thing it must key on is the order's status
-    // leaving `placed` — which here is something the derivation trigger
-    // decided, not something this method chose.
-    if (round.order.status === "placed" && KITCHEN_BOARD.includes(updated.status)) {
-      await this.notifications.announceReachedKitchen(businessId);
-    }
+    // The table is told unconditionally, not only when the order's derived
+    // status moved. The diner's payload carries the rounds themselves now —
+    // "the chai is ready, the dosa is not" — so accepting KOT 1 while KOT 2 is
+    // still waiting changes their screen without changing the order's status
+    // at all.
+    await this.announceMove(businessId, updated.tableId, givesKitchenPaper(round.status, next));
 
     return updated;
   }

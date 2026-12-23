@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { PrismaService, TxClient, tenantStorage } from "./prisma.service";
 
 /**
@@ -30,18 +30,47 @@ export const TENANT_TX_MAX_WAIT_MS = 10_000;
 
 @Injectable()
 export class TenantContext {
+  private readonly logger = new Logger(TenantContext.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async withTenant<T>(userId: string, fn: (tx: TxClient) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(
+    const afterCommit: (() => Promise<void>)[] = [];
+    const result = await this.prisma.$transaction(
       async (tx) => {
         // set_config takes bind parameters; `SET LOCAL` does not. Using it
         // keeps the user id out of the SQL string entirely.
         await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}::text, true)`;
-        return tenantStorage.run({ tx, userId }, () => fn(tx));
+        return tenantStorage.run({ tx, userId, afterCommit }, () => fn(tx));
       },
       { timeout: TENANT_TX_TIMEOUT_MS, maxWait: TENANT_TX_MAX_WAIT_MS },
     );
+
+    // Awaited, not left running: a serverless instance can be frozen the
+    // moment its response is written.
+    for (const later of afterCommit) {
+      try {
+        await later();
+      } catch (err) {
+        // The work is saved. Whatever this was, it cannot undo that.
+        this.logger.error(`After-commit work failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Runs `fn` once the current request's transaction is saved.
+   *
+   * For telling anyone else to come and look. Told any earlier, a listener
+   * quick enough to ask before the commit is shown the old state, and then
+   * waits out a whole poll for what it was just told about. Outside a
+   * request's transaction there is nothing to wait for, so it runs at once.
+   */
+  async afterCommit(fn: () => Promise<void>): Promise<void> {
+    const store = tenantStorage.getStore();
+    if (store) store.afterCommit.push(fn);
+    else await fn();
   }
 
   /**

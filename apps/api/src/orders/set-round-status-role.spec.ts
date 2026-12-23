@@ -64,7 +64,7 @@ function service(
   const orders = new OrdersService(
     prisma as never,
     businesses as never,
-    {} as never,
+    { afterCommit: (fn: () => Promise<void>) => fn() } as never,
     notifications as never,
   );
   return Object.assign(orders, { __prisma: prisma, __notifications: notifications });
@@ -149,6 +149,32 @@ describe("setRoundStatus announcements", () => {
     const s = service("kitchen", "placed", { before: "placed", after: "accepted" });
     await s.setRoundStatus("u", "b1", "o1", "r1", "accepted" as never);
     expect(s.__notifications.announceReachedKitchen).toHaveBeenCalledWith("b1");
+  });
+
+  // A second round is new paper for the kitchen even while a third is still
+  // waiting and the order itself has not moved.
+  it("wakes it for a round whose order stays behind", async () => {
+    const s = service("owner", "placed", { before: "placed", after: "placed" });
+    await s.setRoundStatus("u", "b1", "o1", "r1", "accepted" as never);
+    expect(s.__notifications.announceReachedKitchen).toHaveBeenCalledWith("b1");
+  });
+
+  it("wakes it when a round being cooked is cancelled", async () => {
+    const s = service("owner", "preparing", { before: "preparing", after: "cancelled" });
+    await s.setRoundStatus("u", "b1", "o1", "r1", "cancelled" as never);
+    expect(s.__notifications.announceReachedKitchen).toHaveBeenCalledWith("b1");
+  });
+
+  it("tells nobody anything until the change is saved", async () => {
+    const s = service("owner", "placed");
+    const later: (() => Promise<void>)[] = [];
+    Object.assign(s, { tenant: { afterCommit: async (fn: () => Promise<void>) => void later.push(fn) } });
+    await s.setRoundStatus("u", "b1", "o1", "r1", "accepted" as never);
+    expect(s.__notifications.announceStatus).not.toHaveBeenCalled();
+    expect(s.__notifications.announceReachedKitchen).not.toHaveBeenCalled();
+    for (const fn of later) await fn();
+    expect(s.__notifications.announceStatus).toHaveBeenCalledOnce();
+    expect(s.__notifications.announceReachedKitchen).toHaveBeenCalledOnce();
   });
 
   // Unlike the table ping, the bell is not free: it is keyed on a one-time

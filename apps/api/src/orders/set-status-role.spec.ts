@@ -13,7 +13,7 @@ import { OrdersService } from "./orders.service";
 function service(
   role: "owner" | "kitchen",
   from: string,
-  { derived = from, moved = 1 }: { derived?: string; moved?: number } = {},
+  { derived = from, moved = 1, rounds = [from] }: { derived?: string; moved?: number; rounds?: string[] } = {},
 ) {
   const businesses = {
     assertAccess: vi.fn().mockResolvedValue({ business: { id: "b1" }, role }),
@@ -22,7 +22,11 @@ function service(
     db: {
       $executeRaw: vi.fn().mockResolvedValue(1),
       order: {
-        findFirst: vi.fn().mockResolvedValue({ id: "o1", status: from }),
+        findFirst: vi.fn().mockResolvedValue({
+          id: "o1",
+          status: from,
+          rounds: rounds.map((status) => ({ status })),
+        }),
         update: vi.fn().mockResolvedValue({ id: "o1" }),
         // What the board is told, read back after the write rather than
         // returned by it — see orderForBoard.
@@ -42,7 +46,7 @@ function service(
   const orders = new OrdersService(
     prisma as never,
     businesses as never,
-    {} as never,
+    { afterCommit: (fn: () => Promise<void>) => fn() } as never,
     notifications as never,
   );
   return Object.assign(orders, { __prisma: prisma, __notifications: notifications });
@@ -121,6 +125,14 @@ describe("setStatus by role", () => {
     const s = service("kitchen", "preparing", { derived: "ready" });
     await s.setStatus("u", "b1", "o1", "ready" as never);
     expect(s.__notifications.announceReachedKitchen).not.toHaveBeenCalled();
+  });
+
+  // The order reads `placed` because of its newest round, but an earlier one
+  // is on the stove and the kitchen has to be told to stop.
+  it("wakes it when any round of a cancelled order was being cooked", async () => {
+    const s = service("owner", "placed", { derived: "cancelled", rounds: ["ready", "placed"] });
+    await s.setStatus("u", "b1", "o1", "cancelled" as never);
+    expect(s.__notifications.announceReachedKitchen).toHaveBeenCalledWith("b1");
   });
 
   it("stays quiet for an order cancelled before anyone cooked it", async () => {

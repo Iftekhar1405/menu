@@ -22,7 +22,12 @@ export type TxClient = Omit<
   "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends"
 >;
 
-export const tenantStorage = new AsyncLocalStorage<{ tx: TxClient; userId: string }>();
+export const tenantStorage = new AsyncLocalStorage<{
+  tx: TxClient;
+  userId: string;
+  /** Work that must not start until this transaction is saved. */
+  afterCommit: (() => Promise<void>)[];
+}>();
 
 /**
  * A connection URL with the password stripped, for logs.

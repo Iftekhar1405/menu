@@ -109,7 +109,7 @@ async function closeTheTable(): Promise<string> {
     const orders = new OrdersService(
       { db: tx } as never,
       { assertAccess: async () => ({ business: { id: biz }, role: "owner" }) } as never,
-      {} as never,
+      { afterCommit: (fn: () => Promise<void>) => fn() } as never,
       { announceStatus: async () => {}, announceReachedKitchen: async () => {} } as never,
     );
     const updated = await orders.setStatus(owner, biz, order, "completed");
