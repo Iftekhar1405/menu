@@ -3,7 +3,7 @@ import type { OtpPurpose } from "@prisma/client";
 import { TooManyRequestsException } from "../common/exceptions";
 import { randomInt } from "node:crypto";
 import { PinService } from "../auth/pin.service";
-    import { NotificationDispatcher } from "src/otp/channels/dispatcher";
+import { NotificationDispatcher } from "./channels/dispatcher";
 import { PrismaService } from "../prisma/prisma.service";
 import { UserContact } from "./channels/notification.channel";
 
