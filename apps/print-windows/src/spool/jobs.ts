@@ -1,7 +1,17 @@
 import { randomBytes } from "node:crypto";
 import type { Submission } from "@menu/print-agent";
-import { createWatcher, type JobState, type Watcher } from "./watcher";
-import { PrintError, deleteJob, getJob, listPrinters, sendRaw, withPrinter, type Handle } from "./winspool";
+import { createWatcher, type JobState, type Seen, type Watcher } from "./watcher";
+import {
+  NoPrinterError,
+  PrintError,
+  deleteJob,
+  getJob,
+  listPrinters,
+  localPrinters,
+  sendRaw,
+  withPrinter,
+  type Handle,
+} from "./winspool";
 
 const LOOK_MS = 100;
 /** How long a deleted job may take to leave the queue. */
@@ -23,14 +33,34 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Windows numbers its jobs from the start again now and then, so a number
  * alone could be somebody's letter. Ours has the same title and time too.
  */
-function find(h: Handle, ref: Ref) {
+function find(h: Handle, ref: Ref): number | null | "not ours" {
   const job = getJob(h, ref.id);
-  return job && job.title === ref.title && job.submitted === ref.submitted ? job : null;
+  if (!job) return null;
+  return job.title === ref.title && job.submitted === ref.submitted ? job.status : "not ours";
 }
 
-function status(ref: Ref): number | null | "blind" {
+function see(ref: Ref): Seen {
   try {
-    return withPrinter(ref.printer, (h) => find(h, ref)?.status ?? null);
+    return withPrinter(ref.printer, (h) => find(h, ref));
+  } catch (err) {
+    return err instanceof NoPrinterError ? seeRenamed(ref) : "blind";
+  }
+}
+
+/** A renamed printer keeps its queue, so the ticket is still in one of them. */
+function seeRenamed(ref: Ref): Seen {
+  try {
+    for (const name of localPrinters()) {
+      try {
+        const seen = withPrinter(name, (h) => find(h, ref));
+        if (typeof seen !== "number") continue;
+        ref.printer = name;
+        return seen;
+      } catch {
+        // Not a printer that can be asked. The next may be.
+      }
+    }
+    return "no printer";
   } catch {
     return "blind";
   }
@@ -42,7 +72,7 @@ export function createJobs() {
 
   function look(key: string): JobState {
     const w = watched.get(key)!;
-    const s = status(w.ref);
+    const s = see(w.ref);
     w.state = w.watcher.look(s, now());
     return w.state;
   }
@@ -83,11 +113,17 @@ export function createJobs() {
 
     /** True once it is out of the queue for good, and did not leave by being printed. */
     async cancel(key: string): Promise<boolean> {
-      const ref = JSON.parse(key) as Ref;
       if (check(key) === "waiting") {
-        withPrinter(ref.printer, (h) => {
-          if (find(h, ref)) deleteJob(h, ref.id);
-        });
+        // The watched one: it knows what the printer is called by now.
+        const { ref } = watched.get(key)!;
+        try {
+          withPrinter(ref.printer, (h) => {
+            if (typeof find(h, ref) === "number") deleteJob(h, ref.id);
+          });
+        } catch (err) {
+          // Without its printer it ends by itself, in the wait below.
+          if (!(err instanceof NoPrinterError)) throw err;
+        }
         const end = now() + LEAVE_MS;
         while (check(key) === "waiting" && now() < end) await sleep(LOOK_MS);
       }

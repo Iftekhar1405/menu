@@ -69,7 +69,7 @@ class FakeSpool implements Spool {
     this.atOnce--;
     if (this.does[printer] === "refused") return { state: "refused", error: `The printer "${printer}" is not installed on this PC` };
     this.sent.push(`${printer}: ${String.fromCharCode(...bytes)}`);
-    const ref = `ref${this.jobs.size}`;
+    const ref = JSON.stringify({ printer, id: this.jobs.size });
     this.jobs.set(ref, printer);
     return { state: "queued", ref };
   }
@@ -77,7 +77,8 @@ class FakeSpool implements Spool {
     if (this.cancelled.includes(ref)) return "removed" as const;
     return (this.does[this.jobs.get(ref)!] ?? "done") as JobState;
   }
-  async cancel(ref: string) { this.cancelled.push(ref); return true; }
+  canCancel = true;
+  async cancel(ref: string) { if (!this.canCancel) return false; this.cancelled.push(ref); return true; }
   close() {}
 }
 
@@ -216,6 +217,22 @@ describe("after a restart", () => {
     expect(b.alerts).toEqual([]);
   });
 
+  it("tries again when its record of tickets cannot be read just then", async () => {
+    const a = await new App().running();
+    a.server.fire("5");
+    const read = a.store.journal.read;
+    await a.during(a.c.stop());
+    const b = new App(a.server, a.store, a.spool);
+    b.store.journal.read = async () => { throw new Error("EBUSY: resource busy or locked"); };
+    await b.during(b.c.start());
+    await b.clock.advance(1_000);
+    expect(b.v).toMatchObject({ screen: "running", status: "printer-problem" });
+    b.store.journal.read = read;
+    await b.clock.advance(15_000);
+    expect(b.v.status).toBe("working");
+    expect(b.spool.sent).toHaveLength(1);
+  });
+
   it("asks for a code when its token is no longer readable", async () => {
     const a = await new App().running();
     a.store.secret = null;
@@ -241,20 +258,63 @@ describe("removed from the shop", () => {
 });
 
 describe("changing the printer", () => {
-  it("keeps watching a stuck ticket on the old one, and sends it once", async () => {
+  it("takes a stuck ticket back from the old one and prints it on the new", async () => {
     const a = await new App().running();
     a.spool.does.EPSON = "waiting";
     a.server.fire("5");
     await a.clock.advance(30_000);
     expect(a.v.status).toBe("printer-problem");
+    a.server.fire("6");
     await a.during(a.c.setPrinter(BAR));
     await a.clock.advance(10_000);
-    expect(a.spool.sent).toEqual(["EPSON: ticket 5 #1"]);
+    // Out of the old queue first, so that it cannot come out of both.
+    expect(a.spool.cancelled).toHaveLength(1);
+    expect(a.server.said("5")).toContain("uncertain");
+    expect(a.spool.sent).toEqual(["EPSON: ticket 5 #1", "BAR: ticket 5 #2", "BAR: ticket 6 #1"]);
+    expect(a.v.status).toBe("working");
+  });
+
+  it("lets a ticket that is only just printing finish on the old one", async () => {
+    const a = await new App().running();
+    a.spool.does.EPSON = "waiting";
+    a.server.fire("5");
+    await a.clock.advance(8_000);
+    await a.during(a.c.setPrinter(BAR));
+    await a.clock.advance(2_000);
     a.spool.does.EPSON = "done";
-    a.server.fire("6");
-    await a.clock.advance(10_000);
-    expect(a.spool.sent).toEqual(["EPSON: ticket 5 #1", "BAR: ticket 6 #1"]);
+    await a.clock.advance(5_000);
+    expect(a.spool.sent).toEqual(["EPSON: ticket 5 #1"]);
     expect(a.spool.cancelled).toEqual([]);
+  });
+
+  it("prints it on the new one though Windows was slow to let go of it", async () => {
+    const a = await new App().running();
+    a.spool.does.EPSON = "waiting";
+    a.spool.canCancel = false;
+    a.server.fire("5");
+    await a.clock.advance(30_000);
+    await a.during(a.c.setPrinter(BAR));
+    await a.clock.advance(3_000);
+    // Gone in the end, and by our own hand: nobody took it out on purpose.
+    a.spool.does.EPSON = "removed";
+    await a.clock.advance(10_000);
+    expect(a.spool.sent).toEqual(["EPSON: ticket 5 #1", "BAR: ticket 5 #2"]);
+  });
+
+  it("does not hold up the kitchen for a ticket the old one will not give back", async () => {
+    const a = await new App().running();
+    a.spool.does.EPSON = "waiting";
+    a.spool.canCancel = false;
+    a.server.fire("5");
+    await a.clock.advance(30_000);
+    await a.during(a.c.setPrinter(BAR));
+    a.server.fire("6");
+    a.server.fire("7");
+    await a.clock.advance(20_000);
+    expect(a.spool.sent).toEqual(["EPSON: ticket 5 #1", "BAR: ticket 6 #1", "BAR: ticket 7 #1"]);
+    a.spool.does.EPSON = "done";
+    await a.clock.advance(10_000);
+    expect(a.server.said("5").at(-1)).toBe("printed");
   });
 
   it("prints at once on the new one what the old one refused", async () => {

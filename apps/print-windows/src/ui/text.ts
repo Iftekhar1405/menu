@@ -176,6 +176,7 @@ const reasons: [RegExp, string][] = [
   [/^It left the printer's queue while nobody was watching$/, "प्रिंटर की कतार से निकल गया, छपा या नहीं पता नहीं"],
   [/^The PC stopped while this was printing$/, "छपते समय PC बंद हो गया"],
   [/^Taken out of a stuck printer queue$/, "प्रिंटर की अटकी हुई कतार से निकाला गया"],
+  [/^This PC could not read its record of tickets$/, "यह PC अपने टिकटों का रिकॉर्ड नहीं पढ़ पाया"],
   [/^This PC lost its record of the ticket$/, "इस PC से टिकट का रिकॉर्ड खो गया"],
   [/^This PC was offline for too long$/, "यह PC बहुत देर तक ऑफ़लाइन था"],
   [/^Windows did not accept the ticket (\(.*\))$/, "Windows ने टिकट नहीं लिया $1"],

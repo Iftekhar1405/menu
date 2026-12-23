@@ -11,7 +11,7 @@ import {
   type TicketUpdate,
 } from "@menu/print-agent";
 import { networkPrinter, type HttpApi } from "@menu/print-agent/node";
-import { windowsPrinter, type PrinterInfo, type Spool } from "../spool/port";
+import { printerOf, windowsPrinter, type PrinterInfo, type Spool } from "../spool/port";
 import type { Config, Store } from "./store";
 import { isOlder, recentFirst, type Alert, type AppView } from "./view";
 
@@ -22,6 +22,8 @@ const NOT_SET_MS = 15_000;
 /** How long a test ticket may sit in Windows before the printer counts as off. */
 const TEST_MS = 10_000;
 const TEST_LOOK_MS = 200;
+/** Until this PC's own files are tried again. */
+const TRY_AGAIN_MS = 10_000;
 
 /** Something to put in front of a person. The window has words for each code. */
 export class AppError extends Error {
@@ -131,6 +133,7 @@ export function createController(
     // whichever printer has been chosen since.
     check: (ref) => spool.check(ref),
     cancel: (ref) => spool.cancel(ref),
+    leftBehind: (ref) => config.printer?.transport !== "windows" || config.printer.name !== printerOf(ref),
   };
 
   function onStatus(s: AgentStatus, why?: string) {
@@ -213,8 +216,28 @@ export function createController(
         },
       },
     );
-    await next.start();
+    try {
+      await next.start();
+    } catch (err) {
+      // Another program can hold a file for a moment. Printing without the
+      // record could print everything twice, so it waits, but not for good.
+      log(`could not start printing: ${(err as Error).message}`);
+      onStatus("printer-problem", "This PC could not read its record of tickets");
+      return tryAgain();
+    }
     agent = next;
+  }
+
+  function tryAgain() {
+    let over = false;
+    const nap = clock.sleep(TRY_AGAIN_MS);
+    stopWaiting = () => {
+      over = true;
+      nap.cancel();
+    };
+    void nap.done.then(() => {
+      if (!over) change(run).catch((err) => log(`could not start again: ${(err as Error).message}`));
+    });
   }
 
   let stopWaiting = () => {};

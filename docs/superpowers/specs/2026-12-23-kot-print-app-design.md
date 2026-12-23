@@ -146,6 +146,8 @@ happened to earlier attempts on that machine:
 | Any `printed` | `REPRINT` |
 
 On the board, Print again on a warning goes to the machines that did not print.
+Print KOT again on an order goes to every machine. Once a KOT is dismissed, the
+kitchen counts as knowing of it, and a later cancellation prints on its own.
 On a KOT that printed fine, it goes to every machine. In the app it is always
 that machine.
 
@@ -271,7 +273,10 @@ The app writes a journal to disk before each step:
 
 Jobs print strictly one at a time, oldest first, so a void never prints
 before its KOT. A KOT waiting to retry does not hold up other rounds.
-A stuck Windows queue holds up everything on that machine.
+A stuck Windows queue holds up everything on that machine, until another
+printer is chosen: then only the stuck ticket stays behind, and is taken out of
+the old queue to print on the new one, marked as a possible duplicate. A queue
+whose printer is gone from Windows is given up after two seconds.
 
 "Printed" means Windows finished sending the job, or a network printer took
 all the bytes. Many cheap printers never report running out of paper, so this

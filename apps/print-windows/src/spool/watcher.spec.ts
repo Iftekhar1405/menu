@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createWatcher } from "./watcher";
+import { createWatcher, type Seen } from "./watcher";
 
 const SPOOLED = 0x2010, DELETING = 0x2014, PRINTED = 0x80;
 /** Feeds it [time, status] looks and gives the last answer. */
-const after = (from: number | null, looks: [number, number | null | "blind"][]) => {
+const after = (from: number | null, looks: [number, Seen][]) => {
   const w = createWatcher(from);
   let state = "waiting";
   for (const [at, status] of looks) state = w.look(status, at);
@@ -11,7 +11,7 @@ const after = (from: number | null, looks: [number, number | null | "blind"][]) 
 };
 
 describe("what became of a job in the Windows queue", () => {
-  it.each<[string, number | null, [number, number | null | "blind"][], string]>([
+  it.each<[string, number | null, [number, Seen][], string]>([
     ["still there", 0, [[5, 0], [100, SPOOLED]], "waiting"],
     ["finished", 0, [[5, 0], [100, SPOOLED], [200, null]], "done"],
     ["finished before the first look", 0, [[5, null]], "done"],
@@ -24,6 +24,10 @@ describe("what became of a job in the Windows queue", () => {
     ["not there after a restart", null, [[0, null]], "unknown"],
     ["out of sight while Windows printing is stopped", 0, [[100, SPOOLED], [200, "blind"], [5_000, "blind"]], "waiting"],
     ["back in sight, and still there", 0, [[100, SPOOLED], [5_000, "blind"], [5_100, SPOOLED]], "waiting"],
+    ["on a printer that Windows has just lost sight of", 0, [[100, SPOOLED], [200, "no printer"], [1_900, "no printer"]], "waiting"],
+    ["on a printer that is no longer there", 0, [[100, SPOOLED], [200, "no printer"], [2_300, "no printer"]], "unknown"],
+    ["on a printer that came back", 0, [[100, SPOOLED], [200, "no printer"], [1_900, SPOOLED], [3_000, "no printer"]], "waiting"],
+    ["under a number that is now somebody else's", 0, [[100, SPOOLED], [200, "not ours"]], "unknown"],
     ["gone while out of sight", 0, [[100, SPOOLED], [5_000, "blind"], [5_100, null]], "unknown"],
   ])("%s", (_, from, looks, state) => expect(after(from, looks)).toBe(state));
 

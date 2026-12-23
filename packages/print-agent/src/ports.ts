@@ -24,6 +24,11 @@ export interface PrinterPort {
   check(ref: string): Promise<"waiting" | "done" | "removed" | "unknown">;
   /** True only when it is certain the ticket will not come out later. */
   cancel(ref: string): Promise<boolean>;
+  /**
+   * True when it waits for a printer that tickets no longer go to, and so
+   * holds up nobody. Without this, every queued ticket holds up the rest.
+   */
+  leftBehind?(ref: string): boolean;
 }
 
 export interface StoragePort {

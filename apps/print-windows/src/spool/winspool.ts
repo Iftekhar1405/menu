@@ -28,8 +28,10 @@ const GetLastError = kernel.func("uint32_t __stdcall GetLastError()");
 
 const ERROR_INVALID_PARAMETER = 87;
 const ERROR_INVALID_PRINTER_NAME = 1801;
+const ERROR_PRINTER_DELETED = 1905;
 const JOB_CONTROL_DELETE = 5;
-const LOCAL_AND_CONNECTED = 0x2 | 0x4;
+const LOCAL = 0x2;
+const CONNECTED = 0x4;
 
 export type Handle = unknown;
 
@@ -50,18 +52,21 @@ export class PrintError extends Error {
   }
 }
 
+/** Windows has no printer of that name, as opposed to one it cannot reach. */
+export class NoPrinterError extends PrintError {
+  constructor(name: string) {
+    super(`The printer "${name}" is not installed on this PC`, true);
+  }
+}
+
 const said = (what: string) => `${what} (Windows error ${GetLastError()})`;
 
 export function withPrinter<T>(name: string, use: (h: Handle) => T): T {
   const h: [Handle] = [null];
   if (!OpenPrinter(name, h, null)) {
     const code = GetLastError();
-    throw new PrintError(
-      code === ERROR_INVALID_PRINTER_NAME
-        ? `The printer "${name}" is not installed on this PC`
-        : `Windows could not open the printer "${name}" (Windows error ${code})`,
-      true,
-    );
+    if (code === ERROR_INVALID_PRINTER_NAME || code === ERROR_PRINTER_DELETED) throw new NoPrinterError(name);
+    throw new PrintError(`Windows could not open the printer "${name}" (Windows error ${code})`, true);
   }
   try {
     return use(h[0]);
@@ -123,18 +128,21 @@ export function listPrinters(): PrinterInfo[] {
   GetDefaultPrinter(null, chars);
   const d = Buffer.alloc(chars[0] * 2);
   const main = chars[0] && GetDefaultPrinter(d, chars) ? d.toString("utf16le", 0, (chars[0] - 1) * 2) : null;
+  return printerNames(LOCAL | CONNECTED).map((name) => ({ name, isDefault: name === main }));
+}
 
+/** Those set up on this PC itself, which Windows can name without asking another. */
+export const localPrinters = () => printerNames(LOCAL);
+
+function printerNames(which: number): string[] {
   const need: [number] = [0];
   const count: [number] = [0];
-  EnumPrinters(LOCAL_AND_CONNECTED, null, 4, null, 0, need, count);
+  EnumPrinters(which, null, 4, null, 0, need, count);
   if (!need[0]) return [];
   const b = Buffer.alloc(need[0]);
-  if (!EnumPrinters(LOCAL_AND_CONNECTED, null, 4, b, b.length, need, count)) {
+  if (!EnumPrinters(which, null, 4, b, b.length, need, count)) {
     throw new Error(said("Windows could not list its printers"));
   }
   // PRINTER_INFO_4W is 24 bytes, beginning with the name.
-  return Array.from({ length: count[0] }, (_, i) => {
-    const name = koffi.decode(b, i * 24, "str16") as string;
-    return { name, isDefault: name === main };
-  });
+  return Array.from({ length: count[0] }, (_, i) => koffi.decode(b, i * 24, "str16") as string);
 }

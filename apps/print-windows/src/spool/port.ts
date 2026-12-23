@@ -99,6 +99,9 @@ export function startSpool(fork: () => ChildLike): Spool {
   };
 }
 
+/** Which printer a ticket was handed to, from what `submit` gave for it. */
+export const printerOf = (ref: string) => (JSON.parse(ref) as { printer: string }).printer;
+
 export function windowsPrinter(name: string, spool: Spool): PrinterPort {
   return {
     submit: (bytes, title) => spool.submit(name, bytes, title),

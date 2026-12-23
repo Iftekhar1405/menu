@@ -18,6 +18,8 @@ const RETRY_MS = [10_000, 30_000, 60_000];
 /** How long a ticket may sit in the system's queue before it counts as stuck. */
 const STUCK_MS = 20_000;
 const QUEUE_LOOK_MS = 1_000;
+/** How often a printer no longer in use is asked to give a ticket back. */
+const TAKE_BACK_MS = 60_000;
 /** A ticket this old is wanted by nobody who has not asked for it. */
 const GIVE_UP_MS = 30 * 60_000;
 
@@ -61,6 +63,10 @@ export function createAgent(ports: AgentPorts, events: AgentEvents): Agent {
   const heard = new Set<string>();
   /** When each queued ticket went in, by the clock that only goes up. */
   const queuedAt = new Map<string, number>();
+  /** When a ticket left behind is next asked back. */
+  const takeBackAt = new Map<string, number>();
+  /** Asked back from the queue, which can take its time over it. */
+  const askedBack = new Set<string>();
   /** A ticket the server would not hand over, and what it said. */
   let refusal: { eventId: string; why: string } | null = null;
 
@@ -231,14 +237,25 @@ export function createAgent(ports: AgentPorts, events: AgentEvents): Agent {
     return clock.monotonic() - from;
   }
 
+  /** What went wrong was the last printer's doing: the one in use may try at once. */
+  function forgive(e: Entry) {
+    retries.delete(e.row.eventId);
+    printerTrouble = null;
+  }
+
   /**
    * The ticket in the system's queue. How long to wait before looking again,
    * or "stuck" once it has been there too long to be printing.
    */
-  async function watchQueue(e: Entry): Promise<number | "stuck"> {
+  async function watchQueue(e: Entry, behind: boolean): Promise<number | "stuck"> {
     const found = await printer.check(e.ref!).catch(() => "waiting" as const);
     if (found === "done") {
       await end(e, "printed");
+      return 0;
+    }
+    if (found === "removed" && askedBack.delete(e.row.eventId)) {
+      await end(e, "uncertain", "Taken out of a stuck printer queue");
+      if (behind) forgive(e);
       return 0;
     }
     if (found === "removed") {
@@ -252,14 +269,15 @@ export function createAgent(ports: AgentPorts, events: AgentEvents): Agent {
     }
     const waited = inQueue(e);
     if (waited < STUCK_MS) return Math.min(QUEUE_LOOK_MS, STUCK_MS - waited);
+    const why = "The printer is not responding";
     // Every time, not only the first: after a restart it is still stuck.
-    printerTrouble = "The printer is not responding";
+    if (!behind) printerTrouble = why;
     if (!e.toldQueued && clock.monotonic() >= askServerAt) {
       askServerAt = clock.monotonic() + POLL_MS;
-      on.ticket({ ...e.row, error: printerTrouble, status: "queued" });
-      status("printer-problem", printerTrouble);
+      on.ticket({ ...e.row, error: why, status: "queued" });
+      if (!behind) status("printer-problem", why);
       const refused = await ask(() =>
-        api.report(e.receiptId!, { status: "queued", error: printerTrouble! }),
+        api.report(e.receiptId!, { status: "queued", error: why }),
       ).then(
         () => false,
         (err) => {
@@ -270,6 +288,18 @@ export function createAgent(ports: AgentPorts, events: AgentEvents): Agent {
       if (!refused) await journal.set({ ...e, toldQueued: true });
     }
     return "stuck";
+  }
+
+  /**
+   * Out of the queue first, and surely out, or a second copy would follow the
+   * first from the same printer.
+   */
+  async function takeBack(e: Entry): Promise<boolean> {
+    askedBack.add(e.row.eventId);
+    if (!(await printer.cancel(e.ref!).catch(() => false))) return false;
+    askedBack.delete(e.row.eventId);
+    await end(e, "uncertain", "Taken out of a stuck printer queue");
+    return true;
   }
 
   function listen(to: JobsResponse["realtime"]) {
@@ -289,10 +319,26 @@ export function createAgent(ports: AgentPorts, events: AgentEvents): Agent {
   /** One look for work. Returns how long to wait before the next. */
   async function pass(sought: boolean): Promise<number> {
     // Before anything that needs the server, which may not be there.
-    const queued = journal.all().find((e) => e.state === "queued");
-    if (queued) {
-      const wait = await watchQueue(queued);
+    let queued: Entry | undefined;
+    let anyBehind = false;
+    for (const e of journal.all().filter((x) => x.state === "queued")) {
+      const behind = printer.leftBehind?.(e.ref!) ?? false;
+      const wait = await watchQueue(e, behind);
       if (wait !== "stuck") return wait;
+      if (!behind) {
+        queued = e;
+        continue;
+      }
+      anyBehind = true;
+      const id = e.row.eventId;
+      if (clock.monotonic() < (takeBackAt.get(id) ?? -Infinity)) continue;
+      takeBackAt.set(id, clock.monotonic() + TAKE_BACK_MS);
+      if (await takeBack(e)) {
+        forgive(e);
+        return 0;
+      }
+    }
+    if (queued) {
       const early = askServerAt - clock.monotonic();
       if (early > 0 && !sought) return Math.min(QUEUE_LOOK_MS, early);
       askServerAt = clock.monotonic() + POLL_MS;
@@ -313,10 +359,7 @@ export function createAgent(ports: AgentPorts, events: AgentEvents): Agent {
     if (queued) {
       const asked = jobs.unreported.some((j) => j.eventId === queued.row.eventId && j.askedAgain);
       if (asked || inQueue(queued) >= GIVE_UP_MS) {
-        // Out of the queue first, and surely out, or a second copy would
-        // follow the first from the same printer.
-        if (await printer.cancel(queued.ref!).catch(() => false)) {
-          await end(queued, "uncertain", "Taken out of a stuck printer queue");
+        if (await takeBack(queued)) {
           if (asked) retries.delete(queued.row.eventId);
           return 0;
         }
@@ -359,7 +402,7 @@ export function createAgent(ports: AgentPorts, events: AgentEvents): Agent {
     }
 
     const soonest = Math.min(...wanted.map((j) => retries.get(j.row.eventId)!.at - clock.monotonic()));
-    return Math.min(listening ? POLL_LISTENING_MS : POLL_MS, soonest);
+    return Math.min(listening && !anyBehind ? POLL_LISTENING_MS : POLL_MS, soonest);
   }
 
   async function loop() {

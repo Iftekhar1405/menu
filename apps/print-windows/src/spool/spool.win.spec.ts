@@ -113,6 +113,23 @@ describe.skipIf(!installed)("a Windows printer", { timeout: 30_000 }, () => {
     expect(await printer.cancel(ref)).toBe(true);
   });
 
+  it("lets go of a ticket whose printer was removed, instead of waiting for ever", async () => {
+    const lost = JSON.stringify({ printer: "Removed Printer", id: 7, title: "KOT 7 abc123", submitted: "2026-12-3-23-1-2-3-4" });
+    expect(await until(() => printer.check(lost), (x) => x !== "waiting", 6_000)).toBe("unknown");
+    const other = JSON.stringify({ ...JSON.parse(lost), id: 8 });
+    expect(await printer.cancel(other)).toBe(true);
+  });
+
+  it("still finds a ticket whose printer was renamed", async () => {
+    const ref = await queued("KOT before a rename");
+    const old = JSON.stringify({ ...JSON.parse(ref), printer: "Its Old Name" });
+    await sleep(2_500);
+    expect(await printer.check(old)).toBe("waiting");
+    // A printer that has been off for a while takes some seconds to let go.
+    await printer.cancel(old);
+    expect(await until(() => printer.check(ref), (x) => x !== "waiting", 15_000)).toBe("removed");
+  });
+
   it("finds a ticket again after the process that sent it is gone", async () => {
     const ref = await queued("KOT before a restart");
     const next = startSpool(worker);
