@@ -42,7 +42,7 @@ describe("a round reaching the kitchen", () => {
   it("carries no price", async () => {
     const { orderId, round } = await v.place(await v.table(), [{ name: "Naan", quantity: 1 }]);
     await v.setRound(orderId, round.id, "accepted");
-    expect(JSON.stringify((await v.events(orderId)).map((e) => e.data))).not.toMatch(/price|120/i);
+    expect(JSON.stringify((await v.events(orderId)).map((e) => e.data))).not.toMatch(/price|[:[]"?120(\.0+)?"?[,}\]]/i);
   });
 });
 

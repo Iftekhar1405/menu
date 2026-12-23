@@ -137,7 +137,8 @@ describe("a ticket that did not print", () => {
 
   it("tells nobody a price", async () => {
     await ago((await naan()).kot, 61);
-    expect(JSON.stringify(await look(kitchen))).not.toMatch(/price|total|amount|120/i);
+    // 120 as a whole value: an id may well have those digits in it.
+    expect(JSON.stringify(await look(kitchen))).not.toMatch(/price|total|amount|[:[]"?120(\.0+)?"?[,}\]]/i);
   });
 });
 
