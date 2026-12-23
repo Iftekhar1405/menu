@@ -262,6 +262,23 @@ describe("print again", () => {
     expect((await jobs()).unreported).toMatchObject([{ eventId: kot, askedAgain: true }]);
   });
 
+  it("from yesterday is not answered today, and a ticket from yesterday says so", async () => {
+    const { kot } = await naan();
+    await v.admin.query("UPDATE print_stations SET created_at = now() - interval '3 days' WHERE id = $1", [pc.id]);
+    await v.age(kot, 25 * 60);
+    // As it was frozen when it fired.
+    await v.admin.query(`UPDATE order_events SET data = jsonb_set(data, '{kot,at}', to_jsonb(to_char((now() - interval '25 hours') AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))) WHERE id = $1`, [kot]);
+    await again(kot);
+    const day = new Date(Date.now() - 25 * 3_600_000).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+    const c = await claim(kot);
+    expect(c.text).toContain(day);
+    await report(c.id, "failed");
+    await v.admin.query("UPDATE print_requests SET created_at = now() - interval '31 minutes' WHERE event_id = $1", [kot]);
+    const r = await jobs();
+    expect(r.waiting).toEqual([]);
+    expect(r.missed.map((j) => j.eventId)).toEqual([kot]);
+  });
+
   it("is refused for something that is not a ticket", async () => {
     expect((await again("999999999999")).status).toBe(404);
   });

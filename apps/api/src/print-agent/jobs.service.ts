@@ -50,6 +50,8 @@ interface Receipt {
 export interface Job {
   eventId: bigint;
   at: Date;
+  /** The database's clock, the only one that counts. */
+  now: Date;
   ticket: PrintableTicket;
   offer: Offer;
   /** When somebody last pressed Print again, if that is still to be done. */
@@ -78,7 +80,8 @@ export class JobsService {
          AND r.at > now() - make_interval(hours => ${LOOK_BACK_HOURS}::int)
       UNION
       SELECT q.event_id FROM print_requests q
-       WHERE q.station_id = ${device.stationId}::uuid AND q.fulfilled_at IS NULL`);
+       WHERE q.station_id = ${device.stationId}::uuid AND q.fulfilled_at IS NULL
+         AND q.created_at > now() - make_interval(hours => ${LOOK_BACK_HOURS}::int)`);
     const rows = (offer: Offer) => jobs.filter((j) => j.offer === offer).map(toRow);
     return {
       waiting: rows("waiting"),
@@ -146,7 +149,7 @@ export class JobsService {
     return {
       receiptId: receipt.id.toString(),
       attempt: receipt.attempt,
-      bytes: toBase64(encodeKotPaper(paper, width, drawLine)),
+      bytes: toBase64(encodeKotPaper({ ...paper, now: job.now.toISOString() }, width, drawLine)),
     };
   }
 
@@ -317,10 +320,10 @@ export class JobsService {
         now: e.now,
         stationCreatedAt: station.createdAt,
         receipts: mine,
-        requested: e.requestedAt !== null,
+        requestedAt: e.requestedAt,
         kot: e.kotId !== null && e.kotAt ? { at: e.kotAt, receipts: receipts.get(e.kotId) ?? [] } : null,
       });
-      return [{ eventId: e.id, at: e.at, ticket, offer, requestedAt: e.requestedAt, receipts: mine }];
+      return [{ eventId: e.id, at: e.at, now: e.now, ticket, offer, requestedAt: e.requestedAt, receipts: mine }];
     });
   }
 

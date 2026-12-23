@@ -1,7 +1,18 @@
 import type { PrintReceiptStatus } from "@prisma/client";
 
-/** Older than this, a ticket prints only when somebody asks for it. */
+/**
+ * Older than this, a ticket prints only when somebody asks for it. Asking is
+ * good for as long: a printer mended on Monday must not print what somebody
+ * wanted on Saturday night.
+ */
 const WINDOW_MS = 30 * 60_000;
+
+/**
+ * How many copies that may have come out before it stops by itself. A printer
+ * that prints and then hangs up leaves every copy in doubt, and would
+ * otherwise be sent another each minute.
+ */
+const MAX_DOUBTFUL = 2;
 
 /**
  * - waiting: print it now
@@ -20,16 +31,19 @@ export interface OfferInput {
   stationCreatedAt: Date;
   /** This machine's, for this ticket. */
   receipts: { attempt: number; status: PrintReceiptStatus; retryable: boolean }[];
-  /** Somebody pressed Print again and nothing has come out since. */
-  requested: boolean;
+  /** When somebody pressed Print again, if nothing has come out since. */
+  requestedAt: Date | null;
   /** For a void, its round's KOT and what this machine did with it. */
   kot: { at: Date; receipts: { status: PrintReceiptStatus }[] } | null;
 }
 
 /** What one machine should do about one ticket. The order of the rules matters. */
 export function offerFor(i: OfferInput): Offer {
+  const recent = (d: Date) => i.now.getTime() - d.getTime() < WINDOW_MS;
+  const requested = i.requestedAt !== null && recent(i.requestedAt);
+
   // A machine added today must not print this morning.
-  if (i.at < i.stationCreatedAt && !i.requested) return "settled";
+  if (i.at < i.stationCreatedAt && !requested) return "settled";
 
   const latest = i.receipts.reduce<OfferInput["receipts"][number] | null>(
     (a, b) => (a && a.attempt > b.attempt ? a : b),
@@ -44,9 +58,12 @@ export function offerFor(i: OfferInput): Offer {
     if (!kitchenMayHaveIt) return "held";
   }
 
-  if (i.requested) return "waiting";
+  if (requested) return "waiting";
   if (latest?.status === "printed" || latest?.status === "skipped") return "settled";
   if (latest?.status === "failed" && !latest.retryable) return "failed";
-  if (i.now.getTime() - i.at.getTime() >= WINDOW_MS) return "missed";
-  return "waiting";
+  if (latest?.status === "uncertain") {
+    const doubtful = i.receipts.filter((r) => r.status === "uncertain").length;
+    if (doubtful >= MAX_DOUBTFUL) return "failed";
+  }
+  return recent(i.at) ? "waiting" : "missed";
 }

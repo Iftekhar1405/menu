@@ -133,7 +133,10 @@ Rules:
 **Print again never creates a second ticket in the system.** It asks one
 machine for another attempt at the *same* event, KOT or void. At most one such
 request is open per machine and event, so pressing it five times prints once.
-A request ignores the 30-minute limit. The paper's label depends on what
+A request ignores the ticket's 30-minute limit, but is itself good for only 30
+minutes, so a printer mended on Monday does not print what was wanted on
+Saturday. After two copies that may have come out, no more print until someone
+asks. A ticket from another day carries its date. The label depends on what
 happened to earlier attempts on that machine:
 
 | Earlier attempts | Label |
