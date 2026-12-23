@@ -393,6 +393,22 @@ export class OrdersService {
   }
 
   /**
+   * Waits out a diner's cancellation or new round on this order's table.
+   *
+   * The same lock `cancel_table_order` and `place_table_round` take, and
+   * taken first here as it is there. Without it a diner cancelling a round's
+   * last dish holds the order and wants the round, while staff accepting that
+   * round hold the round and want the order: a deadlock, and an error for one
+   * of them. Held until the request's transaction ends, so every status read
+   * must come after it.
+   */
+  private async lockTable(businessId: string, orderId: string): Promise<void> {
+    await this.prisma.db.$executeRaw`
+      SELECT pg_advisory_xact_lock(hashtext(table_id::text))
+      FROM orders WHERE id = ${orderId}::uuid AND business_id = ${businessId}::uuid`;
+  }
+
+  /**
    * Moves the whole table along — and, at `completed`, closes it.
    *
    * Still the board's one-tap action on an order card, so it keeps its route
@@ -416,6 +432,7 @@ export class OrdersService {
     const { role } = await this.businesses.assertAccess(userId, businessId, {
       allow: ["owner", "kitchen"],
     });
+    await this.lockTable(businessId, orderId);
 
     const order = await this.prisma.db.order.findFirst({
       where: { id: orderId, businessId },
@@ -544,6 +561,8 @@ export class OrdersService {
     const { role } = await this.businesses.assertAccess(userId, businessId, {
       allow: ["owner", "kitchen"],
     });
+
+    await this.lockTable(businessId, orderId);
 
     // The order's status comes back on the same read: it is what the kitchen
     // bell below is keyed on, and asking for it after the write would be

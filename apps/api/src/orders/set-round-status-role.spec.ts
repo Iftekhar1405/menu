@@ -22,6 +22,7 @@ function service(
   };
   const prisma = {
     db: {
+      $executeRaw: vi.fn().mockResolvedValue(1),
       orderRound: {
         findFirst: vi.fn().mockResolvedValue({
           id: "r1",

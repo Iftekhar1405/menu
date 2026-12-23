@@ -222,4 +222,12 @@ describe("buildTimeline", () => {
     );
     expect(steps.map((s) => s.label)).toEqual(["Placed", "Accepted"]);
   });
+
+  it("does not show the kitchen's void slip as a step", () => {
+    const steps = buildTimeline(
+      [PLACED, event(2, "round.items_cancelled", "2026-09-27T14:32:00Z")],
+      { status: "placed", showUpcoming: false },
+    );
+    expect(steps.map((s) => s.label)).toEqual(["Placed"]);
+  });
 });
