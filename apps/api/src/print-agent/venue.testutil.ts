@@ -5,6 +5,7 @@ import type { OrderStatus } from "@menu/shared";
 import { OrdersService } from "../orders/orders.service";
 import { TenantContext } from "../prisma/tenant-context";
 import { PrismaService } from "../prisma/prisma.service";
+import { newToken, sha256 } from "./secrets";
 
 /**
  * A venue in a real database, for the printing specs.
@@ -68,6 +69,38 @@ export class Venue {
       [this.biz, label, hex()],
     );
     return t.rows[0].id;
+  }
+
+  /** A paired machine, as if it had been here since yesterday. */
+  async machine(name = "Kitchen PC"): Promise<{ id: string; token: string }> {
+    const token = newToken();
+    const s = await this.admin.query(
+      `INSERT INTO print_stations (business_id, name, platform, created_at, updated_at)
+       VALUES ($1, $2, 'windows', now() - interval '1 day', now()) RETURNING id`,
+      [this.biz, name],
+    );
+    await this.admin.query("INSERT INTO print_station_tokens (station_id, token_hash) VALUES ($1, $2)", [s.rows[0].id, sha256(token)]);
+    return { id: s.rows[0].id, token };
+  }
+
+  /** A round the kitchen has been given, and the id of the KOT it fired. */
+  async fire(dishes: Dish[], label = "7") {
+    const table = await this.table(label);
+    const { orderId, round } = await this.place(table, dishes);
+    await this.setRound(orderId, round.id, "preparing");
+    const kot = (await this.events(orderId)).find((e) => e.kind === "round.preparing")!.id;
+    return { table, orderId, round, kot };
+  }
+
+  /** Takes dishes off a fired round, and gives the id of the void slip. */
+  async take(f: { table: string; orderId: string; round: Round }, name: string, quantity: number): Promise<string> {
+    const item = f.round.items.find((i) => i.name === name)!;
+    await this.cancel(f.table, [{ orderItemId: item.id, quantity }]);
+    return (await this.events(f.orderId)).filter((e) => e.kind === "round.items_cancelled").at(-1)!.id;
+  }
+
+  async age(eventId: string, minutes: number): Promise<void> {
+    await this.admin.query("UPDATE order_events SET at = now() - make_interval(mins => $2) WHERE id = $1", [eventId, minutes]);
   }
 
   /** One round, placed the way a diner places it. */

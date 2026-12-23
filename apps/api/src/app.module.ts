@@ -39,6 +39,8 @@ import { PrintingController } from "./printing/printing.controller";
 import { ReceiptsService } from "./printing/receipts.service";
 import { StationsService } from "./printing/stations.service";
 import { PairController, PrinterCodesController } from "./print-agent/pairing.controller";
+import { JobsService } from "./print-agent/jobs.service";
+import { PrintAgentController } from "./print-agent/print-agent.controller";
 import { PairingService } from "./print-agent/pairing.service";
 
 @Module({
@@ -62,6 +64,7 @@ import { PairingService } from "./print-agent/pairing.service";
     PrintingController,
     PrinterCodesController,
     PairController,
+    PrintAgentController,
   ],
   providers: [
     HealthService,
@@ -84,6 +87,7 @@ import { PairingService } from "./print-agent/pairing.service";
     StationsService,
     ReceiptsService,
     PairingService,
+    JobsService,
     // Authenticated by default: a new controller is protected unless it
     // explicitly opts out with @Public.
     { provide: APP_GUARD, useClass: JwtAuthGuard },

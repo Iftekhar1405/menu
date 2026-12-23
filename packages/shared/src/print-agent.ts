@@ -38,3 +38,34 @@ export interface PairResponse {
   stationId: string;
   stationName: string;
 }
+
+/** What a machine says of its printer, in the x-printer-state header. */
+export const printerStates = ["ready", "not-responding", "not-set"] as const;
+export type PrinterState = (typeof printerStates)[number];
+
+export interface JobRow {
+  /** order_events.id. A string: it is a bigint, and JSON has no such thing. */
+  eventId: string;
+  type: "kot" | "void";
+  at: string;
+  tableLabel: string;
+  token: number;
+  kotNumber: number;
+  /** Why the last attempt did not print, if it did not. */
+  error: string | null;
+}
+
+/** Oldest first in every list. */
+export interface JobsResponse {
+  /** Print these now. */
+  waiting: JobRow[];
+  /** Too old to print by themselves. */
+  missed: JobRow[];
+  /** Will not print until somebody asks again. */
+  failed: JobRow[];
+  /** Taken by this machine, which has not yet said what came of them. */
+  unreported: JobRow[];
+  /** Null when there is nothing to listen to, and polling is all there is. */
+  realtime: { url: string; anonKey: string; topic: string } | null;
+  minAppVersion: string;
+}
