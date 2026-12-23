@@ -1,0 +1,27 @@
+{
+  "name": "@menu/print-windows",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Prints kitchen tickets on a shop's Windows PC",
+  "author": "irad.solutions",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "lint": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@menu/print-agent": "workspace:*",
+    "@menu/shared": "workspace:*",
+    "koffi": "3.5.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@types/node": "^22.20.1",
+    "electron": "45.8.2",
+    "esbuild": "0.28.2",
+    "tsx": "^4.23.13",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
+  }
+}
