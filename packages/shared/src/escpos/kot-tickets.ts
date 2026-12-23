@@ -1,8 +1,8 @@
 import type { KotContents, KotLine } from "../kot";
 import { EscPos, toCp437 } from "./bytes";
 import { centre, columnsFor, rule, twoCol, wrap, type PaperWidth } from "./layout";
-import { needsRaster, rasterBytes, withoutDecoration, type RasterLine } from "./raster";
-import { formatTicketClock } from "./tickets";
+import { needsRaster, rasterBytes, withoutDecoration, withoutSymbols, type RasterLine } from "./raster";
+import { formatTicketClock, formatTicketTime } from "./tickets";
 
 /** Whether an earlier copy of this ticket did, or may have, come out. */
 export type KotLabel = "none" | "reprint" | "duplicate";
@@ -21,13 +21,30 @@ const CANCELLED = "*** CANCELLED ***";
 /** Never a blank: a cook can look up a name, not a gap. */
 const UNPRINTABLE = "[name not printable - see board]";
 
-/** Without `raster`, text the printer cannot show is called unprintable. */
+/**
+ * The letters of a name the printer has, and a warning if any are missing.
+ * What is left of a name without a single letter is no name: "2" of "தோசை 2"
+ * would only mislead.
+ */
+function printable(clean: string, typed: string): string {
+  const plain = withoutSymbols(clean);
+  const shown = toCp437(plain).trim();
+  if (!needsRaster(plain) && (shown !== "" || typed.trim() === "")) return shown;
+  return /\p{L}/u.test(shown) ? `${shown} ${UNPRINTABLE}` : UNPRINTABLE;
+}
+
+/**
+ * Without `raster`, text the printer cannot show is called unprintable.
+ *
+ * `now` puts the day on a ticket that did not fire today: a time alone would
+ * pass yesterday's 8:42 pm for tonight's.
+ */
 export function encodeKotPaper(
-  p: KotPaper,
+  p: KotPaper & { now?: string },
   width: PaperWidth,
   raster: RasterLine = () => null,
 ): Uint8Array {
-  const t = new KotWriter(columnsFor(width), raster);
+  const t = new KotWriter(columnsFor(width), raster, p.now);
   switch (p.kind) {
     case "kot":
       return t.kot(p.contents, p.label, p.cancelled);
@@ -38,6 +55,9 @@ export function encodeKotPaper(
   }
 }
 
+/** "23 Dec", in the shop's own day. */
+const dayOf = (iso: string) => formatTicketTime(iso).split(",")[0];
+
 class KotWriter {
   private readonly p = new EscPos().init();
   private tall = false;
@@ -45,6 +65,7 @@ class KotWriter {
   constructor(
     private readonly cols: number,
     private readonly raster: RasterLine,
+    private readonly now?: string,
   ) {}
 
   /**
@@ -62,21 +83,24 @@ class KotWriter {
     const { margin = 0, hang = 0, align = "left" } = o;
     const clean = withoutDecoration(text);
 
-    if (needsRaster(clean)) {
-      const drawn = this.raster(before + clean + after, {
-        dots: this.cols === 48 ? 576 : 384,
-        tall: this.tall,
-        align,
-        // A text column is 12 dots on both rolls.
-        indent: margin * 12,
-      });
+    // As it was typed if the font has it all, else without its symbols.
+    for (const t of needsRaster(clean) ? new Set([clean, withoutSymbols(clean)]) : []) {
+      const drawn = needsRaster(t)
+        ? this.raster(before + t + after, {
+            dots: this.cols === 48 ? 576 : 384,
+            tall: this.tall,
+            align,
+            // A text column is 12 dots on both rolls.
+            indent: margin * 12,
+          })
+        : null;
       if (drawn) {
         this.p.raw(rasterBytes(drawn));
         return;
       }
     }
 
-    const shown = needsRaster(clean) ? UNPRINTABLE : toCp437(clean);
+    const shown = printable(clean, text);
     // Folded before it is measured: "…" becomes three characters.
     for (const l of wrap(before + shown + after, this.cols - margin, hang)) {
       this.p.line(align === "center" ? centre(l, this.cols) : " ".repeat(margin) + l);
@@ -96,7 +120,8 @@ class KotWriter {
     this.p.line(rule(this.cols));
     const token = `TOKEN ${c.token}`;
     const table = `TABLE ${toCp437(withoutDecoration(c.tableLabel))}`;
-    if (!needsRaster(c.tableLabel) && token.length + 1 + table.length <= this.cols) {
+    const plain = !needsRaster(c.tableLabel) && withoutDecoration(c.tableLabel) !== "";
+    if (plain && token.length + 1 + table.length <= this.cols) {
       this.p.line(twoCol(token, table, this.cols));
     } else {
       this.p.line(token);
@@ -104,7 +129,8 @@ class KotWriter {
     }
     if (c.seq > 1) this.centred(`*** ROUND ${c.seq} - NEW ITEMS ***`);
     if (c.isRunning) this.centred("** RUNNING TABLE **");
-    this.p.line(twoCol(formatTicketClock(c.at), `KOT #${c.kotNumber}`, this.cols));
+    const today = !this.now || dayOf(this.now) === dayOf(c.at);
+    this.p.line(twoCol(today ? formatTicketClock(c.at) : formatTicketTime(c.at), `KOT #${c.kotNumber}`, this.cols));
     this.p.line(rule(this.cols));
   }
 

@@ -81,6 +81,16 @@ describe("a void slip", () => {
   });
 });
 
+describe("a ticket printed on a later day", () => {
+  // 15:12 UTC is 8:42 pm in India, so midnight there is 18:30 UTC.
+  const at = (now?: string) => trimmed(encodeKotPaper({ ...kot({ contents: { ...contents, at: "2026-12-23T15:12:00.000Z" } }), now }, 80)).join("\n");
+  it("says which day it is from", () => {
+    expect(at("2026-12-23T18:31:00.000Z")).toContain("23 Dec");
+    expect(at("2026-12-23T18:29:00.000Z")).not.toContain("23 Dec");
+    expect(at()).not.toContain("23 Dec");
+  });
+});
+
 describe("a test ticket", () => {
   it.each([[58, 32], [80, 48]] as const)("carries a ruler exactly as wide as %imm paper", (w, cols) => {
     const lines = read(encodeKotPaper({ kind: "test", businessName: "Taste", stationName: "Kitchen" }, w));

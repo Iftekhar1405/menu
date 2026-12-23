@@ -57,6 +57,30 @@ it("says so, with the quantity, when a name cannot be drawn", () => {
   expect(text).toContain("3 x [name not printable - see board]");
 });
 
+describe("a name with something in it the printer has no way to show", () => {
+  const onPaper = (name: string, over: Partial<KotContents> = {}) => String.fromCharCode(...encodeKotPaper({
+    kind: "kot", label: "none", cancelled: [],
+    contents: { ...contents, tableLabel: "7", note: null, items: [{ quantity: 1, name, variant: null }], ...over },
+  }, 80, () => null));
+
+  it.each([
+    ["Indian Thali 🇮🇳", "1 x Indian Thali\n"],
+    ["Combo 1️⃣", "1 x Combo 1\n"],
+    ["Paneer → spicy", "1 x Paneer spicy\n"],
+    ["● Veg", "1 x Veg\n"],
+  ])("loses only the decoration: %s", (name, line) => expect(onPaper(name)).toContain(line));
+
+  it("prints the letters it can and says some are missing", () => {
+    expect(onPaper("Masala Dosa தோசை").replace(/\s+/g, " ")).toContain("1 x Masala Dosa [name not printable - see board]");
+    expect(onPaper("தோசை 2")).toContain("1 x [name not printable - see board]");
+  });
+
+  it("never leaves a gap where a name was", () => {
+    expect(onPaper("🍕")).toContain("1 x [name not printable - see board]");
+    expect(onPaper("Naan", { tableLabel: "🌿" })).toContain("TABLE [name not printable - see board]");
+  });
+});
+
 it("sends no bitmap for an English ticket", () => {
   const c = { ...contents, tableLabel: "7", note: null, items: [contents.items[1]!] };
   const never: RasterLine = () => { throw new Error("drew something"); };
