@@ -13,7 +13,7 @@ import { _electron, expect, test, type ElectronApplication, type Page } from "@p
 const DB = process.env.DIRECT_URL ?? "";
 const LOCAL = /@(localhost|127\.0\.0\.1):/.test(DB);
 const API = "http://localhost:4000";
-const PORT = 9123;
+const PORT = 9125;
 const SHOTS = resolve(process.cwd(), "e2e/shots");
 const AGENT = resolve(process.cwd(), "../../packages/print-agent");
 const { Client } = createRequire(resolve(process.cwd(), "../api/package.json"))("pg");
