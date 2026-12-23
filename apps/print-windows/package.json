@@ -4,9 +4,13 @@
   "private": true,
   "description": "Prints kitchen tickets on a shop's Windows PC",
   "author": "irad.solutions",
+  "productName": "supermenu KOT Printer",
   "main": "dist/main.js",
   "scripts": {
     "build": "node build.mjs",
+    "electron:install": "node node_modules/electron/install.js",
+    "start": "node build.mjs && electron .",
+    "e2e": "node build.mjs && playwright test",
     "lint": "tsc --noEmit",
     "test": "vitest run"
   },
