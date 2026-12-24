@@ -26,12 +26,22 @@ const LEGACY_SITE_HOSTS = ["menu.irad.solutions"];
 const nextConfig = {
   reactStrictMode: true,
   async redirects() {
-    return LEGACY_SITE_HOSTS.map((host) => ({
-      source: "/:path((?!api/).*)",
-      has: [{ type: "host", value: host }],
-      destination: `https://${SITE_HOST}/:path`,
-      permanent: true,
-    }));
+    return [
+      ...LEGACY_SITE_HOSTS.map((host) => ({
+        source: "/:path((?!api/).*)",
+        has: [{ type: "host", value: host }],
+        destination: `https://${SITE_HOST}/:path`,
+        permanent: true,
+      })),
+      // The KOT printer app: its installer, and the file every installed copy
+      // reads to find updates. That address is built into the app, so it stays
+      // for good. Where it leads may change, and so is not permanent.
+      {
+        source: "/download/kot-printer/:file",
+        destination: "https://github.com/Iftekhar1405/menu/releases/latest/download/:file",
+        permanent: false,
+      },
+    ];
   },
   // @menu/shared ships TypeScript-built CJS from the workspace.
   transpilePackages: ["@menu/shared"],

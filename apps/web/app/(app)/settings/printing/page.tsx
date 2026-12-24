@@ -8,8 +8,8 @@ import { Banner, Button, Empty, Input } from "@/components/ui";
 import { PairDialog } from "@/components/printing/pair-dialog";
 import { machineLabel, type PrinterPc } from "@/lib/printing/machine-label";
 
-/** Where the installer lives. Unset until there is a release to offer. */
-const DOWNLOAD_URL = process.env.NEXT_PUBLIC_PRINT_APP_URL;
+/** Always the newest. next.config.mjs says where it really is. */
+const DOWNLOAD_URL = "/download/kot-printer/supermenu-kot-printer-setup.exe";
 
 const TONE = {
   ok: "bg-[#1E7F4F]",
@@ -140,13 +140,9 @@ export default function PrintingSettingsPage() {
       <section className="mb-8 rounded-2xl border border-line bg-surface p-5">
         <ol className="list-decimal space-y-2 pl-5 text-[14.5px] text-ink marker:text-faint">
           <li>
-            {DOWNLOAD_URL ? (
-              <a href={DOWNLOAD_URL} className="font-medium underline underline-offset-2">
-                Download our Windows app
-              </a>
-            ) : (
-              "Get our Windows app (coming soon)"
-            )}{" "}
+            <a href={DOWNLOAD_URL} className="font-medium underline underline-offset-2">
+              Download our Windows app
+            </a>{" "}
             on the PC your kitchen printer is connected to.
           </li>
           <li>Install it. It works on Windows 10 and 11, and needs no administrator password.</li>
