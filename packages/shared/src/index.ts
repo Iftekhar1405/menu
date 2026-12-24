@@ -14,3 +14,4 @@ export * from "./print-agent";
 export * from "./print-problems";
 export * from "./escpos/kot-tickets";
 export * from "./brand";
+export * from "./brand-mark";

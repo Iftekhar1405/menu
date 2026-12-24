@@ -1,4 +1,15 @@
-import { SITE_HOST } from "@menu/shared";
+import {
+  MARK_DOME,
+  MARK_KNOB,
+  MARK_PLATE,
+  MARK_SIZE,
+  MARK_STEAM_SHORT,
+  MARK_STEAM_SHORT_WIDTH,
+  MARK_STEAM_TALL,
+  MARK_STEAM_TALL_WIDTH,
+  MARK_TILE_RADIUS,
+  BRAND_NAME,
+} from "@menu/shared";
 
 /**
  * Brand pieces shared by the receipt and the bill.
@@ -22,20 +33,31 @@ export function drawMark(
   size: number,
   opacity = 0.55,
 ): void {
-  const u = size / 32;
+  const u = size / MARK_SIZE;
 
   doc.save();
-  doc.fillColor("#1C1C1E").opacity(opacity);
-  doc.roundedRect(x, y, size, size, 8 * u).fill();
+  doc.translate(x, y).scale(u);
+  doc.opacity(opacity);
 
-  doc.fillColor("#FFFFFF").opacity(1);
+  doc.fillColor("#1C1C1E");
+  doc.roundedRect(0, 0, MARK_SIZE, MARK_SIZE, MARK_TILE_RADIUS).fill();
+
+  // White rather than the brand orange: a bill is as likely to come off a
+  // thermal roll as a colour printer, and orange renders there as grey mush.
+  doc.fillColor("#FFFFFF").strokeColor("#FFFFFF").lineCap("round");
+  doc.lineWidth(MARK_STEAM_TALL_WIDTH).path(MARK_STEAM_TALL).stroke();
+  doc.lineWidth(MARK_STEAM_SHORT_WIDTH).path(MARK_STEAM_SHORT).stroke();
+  doc.circle(MARK_KNOB.cx, MARK_KNOB.cy, MARK_KNOB.r).fill();
+  doc.path(MARK_DOME).fill();
   doc
-    .lineWidth(2.5 * u)
-    .strokeColor("#FFFFFF")
-    .roundedRect(x + 6.25 * u, y + 6.25 * u, 12.5 * u, 12.5 * u, 3.75 * u)
-    .stroke();
-  doc.roundedRect(x + 10.5 * u, y + 10.5 * u, 4 * u, 4 * u, 1.25 * u).fill();
-  doc.roundedRect(x + 20.5 * u, y + 20.5 * u, 6 * u, 6 * u, 2 * u).fill();
+    .roundedRect(
+      MARK_PLATE.x,
+      MARK_PLATE.y,
+      MARK_PLATE.width,
+      MARK_PLATE.height,
+      MARK_PLATE.radius,
+    )
+    .fill();
   doc.restore();
 }
 
@@ -48,7 +70,7 @@ export function drawCredit(
   fontSize = 6,
 ): void {
   const markSize = fontSize * 0.85;
-  const label = SITE_HOST;
+  const label = BRAND_NAME;
 
   doc.font("Helvetica").fontSize(fontSize);
   const labelWidth = doc.widthOfString(label);

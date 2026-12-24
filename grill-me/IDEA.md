@@ -1,0 +1,1 @@
+This is the cafe and POS management system and we have a landing page which we have done recently. I want to polish the page more. make sure the page should be highly interavtive the feel aesthetic will be same. Its not redesign just polishing

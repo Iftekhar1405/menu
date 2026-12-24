@@ -1,5 +1,5 @@
 import { escapeXml, qrPath, round, truncate } from "./qr-path";
-import { SITE_HOST } from "@menu/shared";
+import { markSvgMarkup, BRAND_NAME } from "@menu/shared";
 
 /**
  * The QR card an owner downloads and prints.
@@ -30,7 +30,7 @@ export interface CardOptions {
 
 const W = 105;
 const H = 148;
-const WATERMARK = SITE_HOST;
+const WATERMARK = BRAND_NAME;
 const WM_SIZE = 3.1;
 const WM_TRACK = 0.2;
 const WM_MARK = 3.6;
@@ -108,21 +108,14 @@ export async function buildCardSvg(opts: CardOptions): Promise<string> {
 /**
  * The mark, drawn at an arbitrary size and position on the card.
  *
- * Redrawn here in SVG primitives rather than referenced: this file is
- * rasterised by resvg and embedded into PDFs for print vendors, and an
- * external <image> href would resolve to nothing in both. The geometry is the
- * same 32-unit grid as public/mark.svg, scaled.
+ * Deliberately monochrome rather than the brand orange. The card's own rule
+ * is that the tenant's accent is the only colour on it, and a second colour
+ * sitting under the QR would fight a tenant whose accent is violet. At 3.6mm
+ * the cloche is read from its silhouette anyway, and white-on-ink is the one
+ * treatment that survives a vendor printing the card in greyscale.
  */
 function markGlyph(x: number, y: number, size: number): string {
-  const u = size / 32;
-  const r = (n: number) => (n * u).toFixed(3);
-  return `<g transform="translate(${x.toFixed(3)} ${y.toFixed(3)})" opacity="0.45">
-    <rect width="${r(32)}" height="${r(32)}" rx="${r(8)}" fill="#1C1C1E"/>
-    <rect x="${r(6.25)}" y="${r(6.25)}" width="${r(12.5)}" height="${r(12.5)}" rx="${r(3.75)}"
-          fill="none" stroke="#FFFFFF" stroke-width="${r(2.5)}"/>
-    <rect x="${r(10.5)}" y="${r(10.5)}" width="${r(4)}" height="${r(4)}" rx="${r(1.25)}" fill="#FFFFFF"/>
-    <rect x="${r(20.5)}" y="${r(20.5)}" width="${r(6)}" height="${r(6)}" rx="${r(2)}" fill="#FFFFFF"/>
-  </g>`;
+  return markSvgMarkup({ x, y, size, tile: "#1C1C1E", glyph: "#FFFFFF", opacity: 0.45 });
 }
 
 function nameYFor(opts: CardOptions): number {

@@ -5,7 +5,8 @@ build/
 out/
 coverage/
 .turbo/
-
+.claude/*
+.agents/*
 .env
 .env.*
 !.env.example

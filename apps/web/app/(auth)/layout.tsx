@@ -17,7 +17,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <main className="flex items-center justify-center px-5 pt-[calc(2.5rem+env(safe-area-inset-top,0px))] pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-12">
         <div className="w-full max-w-[380px]">
           <div className="mb-9">
-            <Wordmark full size={21} />
+            <Wordmark size={21} />
           </div>
           {children}
         </div>

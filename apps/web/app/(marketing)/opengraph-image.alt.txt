@@ -1,1 +1,1 @@
-supermenu: digital menu, table ordering and kitchen printing for restaurants
+SuperMenu: digital menu, table ordering and kitchen printing for restaurants

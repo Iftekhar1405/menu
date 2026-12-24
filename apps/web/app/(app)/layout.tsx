@@ -116,7 +116,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         {/* ── Mobile header ──────────────────────────────────────────────── */}
         <header className="chrome-blur pt-safe px-edge sticky top-0 z-30 flex h-14 items-center justify-between gap-3 lg:hidden">
           <Link href="/dashboard" className="flex items-center">
-            <Wordmark size={18} markClassName="text-[#B45309]" />
+            <Wordmark size={18} />
           </Link>
           <div className="flex min-w-0 items-center gap-1.5">
             {current && (
@@ -133,7 +133,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             {/* Logo + bell */}
             <div className="mb-6 flex items-center justify-between gap-2 px-2">
               <Link href="/dashboard" className="block">
-                <Wordmark size={19} markClassName="text-[#B45309]" />
+                <Wordmark size={19} />
               </Link>
               <NotificationBell />
             </div>

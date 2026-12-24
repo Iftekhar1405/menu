@@ -1,28 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 262 40" width="262" height="40"
-     role="img" aria-label="supermenu.irad.solutions">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 40" width="160" height="40"
+     role="img" aria-label="SuperMenu">
   <!--
-    The lockup: mark plus wordmark, for anywhere outside the app itself —
+    The lockup: mark plus wordmark, for anywhere outside the app itself,
     print, social cards, invoices. Inside the app the wordmark is live text in
     Bricolage Grotesque, which sets better and stays selectable.
 
-    The weight split is the whole idea. "supermenu" is what the product is and
-    carries full contrast; ".irad.solutions" is the address it lives at and
-    steps back, so the name reads at a glance and the domain is still there
-    when someone looks for it.
+    The split is the whole idea: "Super" is ink and "Menu" is the brand
+    orange, so the half that names the category is the half that catches the
+    eye. The name ends there. The domain is where the product lives, not what
+    it is called, and it is never set as part of the wordmark.
+
+    Drawn for a light background. On dark, swap #111113 for #F5F5F7.
   -->
   <g transform="translate(0 4)">
     <rect width="32" height="32" rx="8" fill="#111113"/>
-    <rect x="6.25" y="6.25" width="12.5" height="12.5" rx="3.75"
-          fill="none" stroke="#FFFFFF" stroke-width="2.5"/>
-    <rect x="10.5" y="10.5" width="4" height="4" rx="1.25" fill="#FFFFFF"/>
-    <rect x="20.5" y="20.5" width="6" height="6" rx="2" fill="#FFFFFF"/>
-    <rect x="21" y="12" width="3.25" height="3.25" rx="1" fill="#FFFFFF" opacity="0.5"/>
-    <rect x="12" y="21" width="3.25" height="3.25" rx="1" fill="#FFFFFF" opacity="0.5"/>
+    <g fill="none" stroke="#FEA102" stroke-linecap="round">
+      <path d="M17.4 4C19.5 5.6 19.6 8.2 17 10.4C16.2 11.4 16.4 12.6 17.1 13.5" stroke-width="1.5"/>
+      <path d="M13.8 6.8C14.6 7.7 14.5 10 13 11.9C12.3 12.6 12.5 13.7 13.1 14.5" stroke-width="1.15"/>
+    </g>
+    <circle cx="16" cy="15.75" r="1.75" fill="#FEA102"/>
+    <path d="M5.55 24.85A10.45 8.4 0 0 1 26.45 24.85Z" fill="#FEA102"/>
+    <rect x="4.05" y="25.8" width="23.9" height="2.15" rx="1.07" fill="#FEA102"/>
+    <path d="M13.5 18.05A7.6 6.9 0 0 0 8.5 23.3" fill="none" stroke="#FFFFFF"
+          stroke-width="1.05" stroke-linecap="round"/>
   </g>
 
   <text x="44" y="26"
         font-family="'Bricolage Grotesque', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif"
         font-size="19" letter-spacing="-0.5">
-    <tspan fill="#111113" font-weight="600">supermenu</tspan><tspan fill="#8B9099" font-weight="500">.irad.solutions</tspan>
+    <tspan fill="#111113" font-weight="700">Super</tspan><tspan fill="#FEA102" font-weight="700">Menu</tspan>
   </text>
 </svg>

@@ -68,7 +68,7 @@ export function LandingNav({
               <Mark size={26} />
             </span>
             <span className="font-display text-[19px] font-semibold tracking-tight text-[var(--lp-text)]">
-              supermenu<span className="text-[var(--lp-faint)]">.irad</span>
+              Super<span className="text-[#FEA102]">Menu</span>
             </span>
           </Link>
 

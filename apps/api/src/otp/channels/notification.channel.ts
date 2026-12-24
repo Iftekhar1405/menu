@@ -1,4 +1,4 @@
-import { SITE_HOST } from "@menu/shared";
+import { BRAND_NAME } from "@menu/shared";
 
 export type OtpPurposeName = "verify" | "recover";
 
@@ -43,5 +43,5 @@ export class NoChannelsAvailableError extends Error {
 export function otpMessageCopy(code: string, purpose: OtpPurposeName): string {
   const reason =
     purpose === "verify" ? "verify your account" : "reset your 6-digit PIN";
-  return `${code} is your ${SITE_HOST} code to ${reason}. It expires in 10 minutes. Do not share it with anyone.`;
+  return `${code} is your ${BRAND_NAME} code to ${reason}. It expires in 10 minutes. Do not share it with anyone.`;
 }

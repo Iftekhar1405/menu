@@ -356,7 +356,7 @@ export async function LandingPage({ locale }: { locale: Locale }) {
                 <Mark size={24} />
               </span>
               <span className="font-display text-[18px] font-semibold tracking-tight">
-                supermenu<span className="text-[var(--lp-faint)]">.irad</span>
+                Super<span className="text-[#FEA102]">Menu</span>
               </span>
             </Link>
             <p className="mt-4 max-w-[30ch] text-[14.5px] leading-relaxed text-[var(--lp-muted)]">
