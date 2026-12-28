@@ -35,6 +35,8 @@ const bill: Bill = {
     postalCode: "500034",
   },
   receiptFooter: "Thank you",
+  paymentMode: null,
+  paidAt: null,
   subtotal: "1223.81",
   taxTotal: "61.19",
   serviceCharge: "0.00",

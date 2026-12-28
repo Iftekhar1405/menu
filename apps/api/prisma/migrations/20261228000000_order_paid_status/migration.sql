@@ -1,0 +1,12 @@
+-- The `paid` status.
+--
+-- Alone in its own migration for the same reason as `accepted`: Postgres
+-- will not let a new enum value be used in the transaction that added it,
+-- and the functions that name 'paid' live in the next folder.
+--
+-- AFTER 'completed': listForBusiness sorts by status, and a paid order
+-- belongs after a served one.
+--
+-- IF NOT EXISTS because the sales branch shipped this as 20261003000000 and
+-- a database may already have taken it under that name.
+ALTER TYPE "OrderStatus" ADD VALUE IF NOT EXISTS 'paid' AFTER 'completed';

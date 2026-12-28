@@ -41,6 +41,8 @@ export interface Bill {
   roundOff: string;
   total: string;
   lines: BillLine[];
+  paymentMode: "cash" | "upi" | "card" | "other" | null;
+  paidAt: string | null;
 }
 
 export interface TaxConfig {
@@ -98,18 +100,6 @@ export class BillingService {
     if (!bill) throw new NotFoundException("No bill has been generated for that order");
 
     return shapeBill(bill);
-  }
-
-  /** Owner access has no window. This is their own sales record. */
-  async listBills(userId: string, businessId: string, limit = 50) {
-    await this.businesses.assertOwns(userId, businessId);
-    const bills = await this.prisma.db.bill.findMany({
-      where: { businessId },
-      orderBy: { issuedAt: "desc" },
-      take: Math.min(limit, 200),
-      include: { lines: { orderBy: { position: "asc" } } },
-    });
-    return bills.map(shapeBill);
   }
 
   async getTaxConfig(userId: string, businessId: string): Promise<TaxConfig> {
@@ -253,7 +243,7 @@ export interface RatableOrder {
 }
 
 /** Prisma Decimals become strings so money never touches a JS float. */
-function shapeBill(bill: {
+export function shapeBill(bill: {
   id: string;
   billNumber: number;
   tableLabel: string;
@@ -269,6 +259,8 @@ function shapeBill(bill: {
   serviceChargeRate: unknown;
   roundOff: unknown;
   total: unknown;
+  paymentMode?: string | null;
+  paidAt?: Date | null;
   lines: {
     id: string;
     name: string;
@@ -296,6 +288,8 @@ function shapeBill(bill: {
     serviceChargeRate: String(bill.serviceChargeRate),
     roundOff: String(bill.roundOff),
     total: String(bill.total),
+    paymentMode: (bill.paymentMode ?? null) as Bill["paymentMode"],
+    paidAt: bill.paidAt ? bill.paidAt.toISOString() : null,
     lines: bill.lines.map((l) => ({
       id: l.id,
       name: l.name,

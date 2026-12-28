@@ -46,6 +46,11 @@ export {
  * decision about what diners are allowed to do, not a list that drifted, and
  * it is not one a refactor of that function should make on the way past. It
  * is open as its own question.
+ *
+ * Statuses meaning *finished* (`completed`, `paid`) are listed by hand in the
+ * same way — in `place_table_round`, `get_table_order` and
+ * `get_ratable_order`; see the 20261003000100_bill_payment migration and the
+ * one that re-stated them on top of rounds.
  */
 export const OPEN_STATUSES: OrderStatus[] = [
   "placed",
@@ -53,3 +58,6 @@ export const OPEN_STATUSES: OrderStatus[] = [
   "preparing",
   "ready",
 ];
+
+/** Served or settled — the order is over. Mirrors the SQL lists above. */
+export const FINISHED_STATUSES: OrderStatus[] = ["completed", "paid", "cancelled"];

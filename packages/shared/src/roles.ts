@@ -13,6 +13,8 @@ export const ORDER_STATUSES = [
   "preparing",
   "ready",
   "completed",
+  /// Settled. Recorded with a payment mode on the bill; terminal.
+  "paid",
   "cancelled",
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
@@ -30,13 +32,15 @@ export type AccessRole = "owner" | StaffRole;
  * more times first.
  */
 export const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  placed: ["accepted", "preparing", "ready", "completed", "cancelled"],
-  accepted: ["preparing", "ready", "completed", "cancelled"],
-  preparing: ["ready", "completed", "cancelled"],
-  ready: ["completed", "cancelled"],
-  // A finished order stays finished. Reopening one would put two open orders
+  placed: ["accepted", "preparing", "ready", "completed", "paid", "cancelled"],
+  accepted: ["preparing", "ready", "completed", "paid", "cancelled"],
+  preparing: ["ready", "completed", "paid", "cancelled"],
+  ready: ["completed", "paid", "cancelled"],
+  // Served food still has to be paid for; that is the only way forward.
+  completed: ["paid"],
+  // A settled order stays settled. Reopening one would put two open orders
   // on a table that has since seated new diners.
-  completed: [],
+  paid: [],
   cancelled: [],
 };
 

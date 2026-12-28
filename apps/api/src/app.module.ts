@@ -29,6 +29,9 @@ import { BillingController, TableBillingController } from "./billing/billing.con
 import { BillingService } from "./billing/billing.service";
 import { AdminMerchController, MerchController } from "./merch/merch.controller";
 import { MerchService } from "./merch/merch.service";
+import { SalesController } from "./sales/sales.controller";
+import { SalesService } from "./sales/sales.service";
+import { AnalyticsService } from "./sales/analytics.service";
 import { NotificationsController } from "./notifications/notifications.controller";
 import { NotificationsService } from "./notifications/notifications.service";
 import { RealtimeBroadcaster } from "./notifications/realtime.broadcast";
@@ -60,6 +63,7 @@ import { PairingService } from "./print-agent/pairing.service";
     TableBillingController,
     MerchController,
     AdminMerchController,
+    SalesController,
     NotificationsController,
     StaffController,
     PrintingController,
@@ -82,6 +86,8 @@ import { PairingService } from "./print-agent/pairing.service";
     TableSessionGuard,
     BillingService,
     MerchService,
+    SalesService,
+    AnalyticsService,
     NotificationsService,
     RealtimeBroadcaster,
     WebPushSender,

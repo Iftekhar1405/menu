@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  PAYMENT_MODE_LABEL,
   canRoleSetStatus,
   deriveOrderStatus,
   formatMoney,
   type AccessRole,
   type OrderStatus,
+  type PaymentMode,
   type PrintProblem,
 } from "@menu/shared";
 import { api, downloadFile } from "@/lib/api-client";
@@ -26,6 +28,7 @@ import {
 import { ProblemsStrip } from "@/components/printing/problems-strip";
 import { problemForRound } from "@/lib/printing/problems";
 import { usePrintProblems } from "@/lib/printing/use-print-problems";
+import { PaySheet } from "@/components/sales/pay-sheet";
 import type { Order, OrderRound } from "@/lib/types";
 
 type Status = OrderStatus;
@@ -85,6 +88,9 @@ export default function OrdersPage() {
   const paper = usePrintProblems(current?.id);
   const [orders, setOrders] = useState<Order[]>([]);
   const [past, setPast] = useState<Order[]>([]);
+  /** Served, not settled — including yesterday's, which `past` never holds. */
+  const [collect, setCollect] = useState<Order[]>([]);
+  const [paying, setPaying] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -112,23 +118,32 @@ export default function OrdersPage() {
     if (!current) return;
     const token = fresh.current.begin();
     try {
-      // Both scopes: the board shows what is still cooking, and the list
-      // below shows what has already gone out.
-      const [open, today] = await Promise.all([
+      // Three scopes: the board shows what is still cooking, "To collect"
+      // what has gone out unpaid, and the list below what is done with.
+      // `collect` is till work, which the API refuses the kitchen outright —
+      // so it is not asked for rather than asked for and 403'd every poll.
+      const [open, today, toCollect] = await Promise.all([
         api.get<Order[]>(`/businesses/${current.id}/orders?scope=open`),
         api.get<Order[]>(`/businesses/${current.id}/orders?scope=today`),
+        role === "owner"
+          ? api.get<Order[]>(`/businesses/${current.id}/orders?scope=collect`)
+          : Promise.resolve([] as Order[]),
       ]);
       if (!fresh.current.accepts(token)) return;
       setOrders(open);
+      setCollect(toCollect.sort((a, b) => b.dailyNumber - a.dailyNumber));
       setPast(
         today
-          .filter((o) => o.status === "completed" || o.status === "cancelled")
+          .filter(
+            (o) =>
+              o.status === "completed" || o.status === "paid" || o.status === "cancelled",
+          )
           .sort((a, b) => b.dailyNumber - a.dailyNumber),
       );
     } finally {
       setLoading(false);
     }
-  }, [current]);
+  }, [current, role]);
 
   useEffect(() => {
     void load();
@@ -254,6 +269,30 @@ export default function OrdersPage() {
   }
 
   /**
+   * Settles an order with how it was paid.
+   *
+   * Offered only on orders that have already been served — paying an order
+   * still on the board would take it off the pass before it was cooked. A 409
+   * means another device got there first; the reload shows what happened.
+   */
+  async function markPaid(order: Order, mode: PaymentMode) {
+    if (!current) return;
+    setBusy(busyKey(order.id));
+    const written = fresh.current.mutating();
+    setCollect((prev) => prev.filter((o) => o.id !== order.id));
+    try {
+      await api.post(`/businesses/${current.id}/orders/${order.id}/paid`, { mode });
+    } catch {
+      // Swallowed: the reload below shows the order's real state.
+    } finally {
+      setPaying(null);
+      written();
+      setBusy(null);
+      await load();
+    }
+  }
+
+  /**
    * Moves one round along, leaving its siblings where they are.
    *
    * The order's own status is not sent: the database derives it from every
@@ -333,7 +372,7 @@ export default function OrdersPage() {
 
       {loading ? (
         <p className="text-[14px] text-faint">Loading…</p>
-      ) : orders.length === 0 && past.length === 0 ? (
+      ) : orders.length === 0 && collect.length === 0 && past.length === 0 ? (
         <Empty
           title="No orders today"
           body="When someone scans a table card and orders, it appears here straight away."
@@ -433,6 +472,15 @@ export default function OrdersPage() {
         </>
       )}
 
+      {collect.length > 0 && (
+        <ToCollect
+          orders={collect}
+          currency={current.currency}
+          busy={busy}
+          onPay={setPaying}
+        />
+      )}
+
       {past.length > 0 && (
         <ServedToday
           orders={past}
@@ -441,7 +489,77 @@ export default function OrdersPage() {
           showMoney={showsMoney(role)}
         />
       )}
+
+      {paying && (
+        <PaySheet
+          title={`Table ${paying.table.label} · #${paying.dailyNumber}`}
+          total={paying.bill?.total ?? orderTotal(paying)}
+          currency={current.currency}
+          busy={busy === busyKey(paying.id)}
+          current={paying.bill?.paymentMode ?? null}
+          onPick={(mode) => void markPaid(paying, mode)}
+          onClose={() => setPaying(null)}
+        />
+      )}
     </div>
+  );
+}
+
+/** An order's total from its lines, for a bill that has not been cut yet. */
+function orderTotal(order: Order): string {
+  return String(
+    order.items.reduce((sum, i) => sum + Number(i.unitPrice ?? 0) * i.quantity, 0),
+  );
+}
+
+/**
+ * Served, not settled.
+ *
+ * Its own section rather than a fifth board column: the board's columns are
+ * rounds the kitchen is working, and a table waiting to pay has no round
+ * left to move. It reaches a day back, so an order served at closing time is
+ * still here the next morning — which "Earlier today" could never show.
+ */
+function ToCollect({
+  orders,
+  currency,
+  busy,
+  onPay,
+}: {
+  orders: Order[];
+  currency: string;
+  busy: string | null;
+  onPay: (order: Order) => void;
+}) {
+  return (
+    <section className="mt-10">
+      <h2 className="flex items-baseline gap-2 border-t border-line pt-5 text-[13px] font-semibold uppercase tracking-[0.12em] text-faint">
+        To collect
+        <span className="tnum text-ink">{orders.length}</span>
+      </h2>
+
+      <ul className="mt-4 space-y-2">
+        {orders.map((order) => (
+          <li
+            key={order.id}
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-line bg-surface px-4 py-3"
+          >
+            <span className="text-[14px] font-medium">Table {order.table.label}</span>
+            <span className="tnum text-[13px] text-faint">#{order.dailyNumber}</span>
+            <span className="tnum ml-auto text-[14px] font-semibold">
+              {formatMoney(order.bill?.total ?? orderTotal(order), currency)}
+            </span>
+            <Button
+              size="sm"
+              loading={busy === busyKey(order.id)}
+              onClick={() => onPay(order)}
+            >
+              Record payment
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -574,6 +692,11 @@ function ServedOrderRow({
               {order.items.reduce((n, i) => n + i.quantity, 0)} items
             </span>
           )}
+          {order.bill?.paymentMode && (
+            <span className="rounded-full bg-raised px-2 py-0.5 text-[12px] font-medium text-muted">
+              {PAYMENT_MODE_LABEL[order.bill.paymentMode]}
+            </span>
+          )}
           <span className="ml-auto text-[13px] text-muted">{openTimeline ? "▴" : "▾"}</span>
         </button>
         {showMoney && (
@@ -581,7 +704,7 @@ function ServedOrderRow({
             {formatMoney(String(total), currency)}
           </span>
         )}
-        {order.status === "completed" && (
+        {(order.status === "completed" || order.status === "paid") && (
           <span className="flex gap-1.5">
             <Button
               size="sm"

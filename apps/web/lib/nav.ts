@@ -15,6 +15,8 @@ const OWNER_NAV: NavItem[] = [
   { href: "/orders",     label: "Orders" },
   { href: "/menu",       label: "Menu" },
   { href: "/tables",     label: "Tables" },
+  { href: "/sales",      label: "Sales" },
+  { href: "/insights",   label: "Insights" },
   { href: "/billing",    label: "Billing" },
   { href: "/appearance", label: "Menu design" },
   { href: "/qr",         label: "QR code" },
@@ -50,9 +52,9 @@ export function navFor(role: Role): NavItem[] {
 
 const ALLOWED: Record<Role, string[]> = {
   kitchen: ["/orders", "/dishes", "/account", "/change-pin"],
-  owner: ["/dashboard", "/orders", "/menu", "/tables", "/billing",
+  owner: ["/dashboard", "/orders", "/menu", "/tables", "/sales", "/insights", "/billing",
           "/appearance", "/qr", "/merch", "/settings", "/tutorial", "/account", "/change-pin"],
-  platform_admin: ["/dashboard", "/orders", "/menu", "/tables", "/billing",
+  platform_admin: ["/dashboard", "/orders", "/menu", "/tables", "/sales", "/insights", "/billing",
                    "/appearance", "/qr", "/merch", "/settings", "/tutorial", "/admin", "/account", "/change-pin"],
 };
 

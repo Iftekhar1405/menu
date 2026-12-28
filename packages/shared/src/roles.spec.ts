@@ -27,12 +27,21 @@ describe("role targets", () => {
     expect(canRoleSetStatus("owner", "completed", "placed")).toBe(false);
   });
 
-  it("never lets any role move a finished order", () => {
+  it("never lets any role move a settled order", () => {
     for (const role of ["owner", "kitchen"] as const) {
       for (const to of ORDER_STATUSES) {
-        expect(canRoleSetStatus(role, "completed", to)).toBe(false);
+        expect(canRoleSetStatus(role, "paid", to)).toBe(false);
         expect(canRoleSetStatus(role, "cancelled", to)).toBe(false);
       }
+    }
+  });
+
+  // Served is finished for the kitchen but not for the till: the only move
+  // left on it is the payment, and taking it is the owner's job.
+  it("lets only the owner move a served order, and only to paid", () => {
+    for (const to of ORDER_STATUSES) {
+      expect(canRoleSetStatus("owner", "completed", to)).toBe(to === "paid");
+      expect(canRoleSetStatus("kitchen", "completed", to)).toBe(false);
     }
   });
 });

@@ -3,6 +3,7 @@ import type {
   CancellableStatus,
   DietTag,
   OrderStatus,
+  PaymentMode,
   ThemeLayout,
 } from "@menu/shared";
 
@@ -142,4 +143,9 @@ export interface Order {
    * is gained by re-flattening the rounds to get them.
    */
   items: OrderLine[];
+  /**
+   * Present once the order has been billed; `paymentMode` is set once it has
+   * been paid. Absent for a kitchen caller, like every other price.
+   */
+  bill?: { id: string; total: string; paymentMode: PaymentMode | null } | null;
 }

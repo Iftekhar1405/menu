@@ -19,7 +19,8 @@ import { canSee, navFor, type NavItem, type Role } from "@/lib/nav";
  */
 const ICONS: Record<string, ComponentType> = {
   "/dashboard": OverviewIcon, "/orders": OrdersIcon, "/menu": MenuIcon,
-  "/dishes": MenuIcon, "/tables": TablesIcon, "/billing": BillingIcon,
+  "/dishes": MenuIcon, "/tables": TablesIcon, "/sales": SalesIcon,
+  "/insights": InsightsIcon, "/billing": BillingIcon,
   "/appearance": AppearanceIcon, "/qr": QrIcon, "/merch": CardsIcon,
   "/settings": SettingsIcon, "/admin": CardsIcon, "/tutorial": TutorialIcon, "/account": AccountIcon,
 };
@@ -399,6 +400,23 @@ function TablesIcon() {
     <>
       <circle cx="12" cy="9" r="5" />
       <path d="M12 14v7M8 21h8" />
+    </>,
+  );
+}
+
+function SalesIcon() {
+  return icon(
+    <>
+      <path d="M4 4h16v16H4Z" />
+      <path d="M4 9h16M9 9v11" />
+    </>,
+  );
+}
+
+function InsightsIcon() {
+  return icon(
+    <>
+      <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
     </>,
   );
 }
