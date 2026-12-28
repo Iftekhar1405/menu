@@ -44,10 +44,10 @@ that prints bills can now obtain what is on them, for bills sent to it.
 
 ## Tasks
 
-- [ ] 1. `generate_bill` rebuilds a stale bill (migration, `bill-merge.spec.ts`)
-- [ ] 2. `POST /businesses/:bid/tables/:tid/orders` (`staff-order.spec.ts`)
-- [ ] 3. `encodeKotPaper({ kind: "bill" })`, same layout as the approved slip, Hindi drawn (`kot-tickets.spec.ts`)
-- [ ] 4. Bill tickets in the queue: `print_stations.prints_bills`, `POST orders/:id/bill/print`, `PUT stations/:sid/bills` (`bill-print.spec.ts`)
-- [ ] 5. Web: order dialog, Bill button, choice in Settings
-- [ ] 6. Windows app names a bill
-- [ ] 7. Whole flow in a browser against a fake printer
+- [x] 1. `generate_bill` rebuilds a stale bill (migration, `bill-merge.spec.ts`)
+- [x] 2. `POST /businesses/:bid/tables/:tid/orders` (`staff-order.spec.ts`)
+- [x] 3. `encodeKotPaper({ kind: "bill" })`, same layout as the approved slip, Hindi drawn (`kot-tickets.spec.ts`)
+- [x] 4. Bill tickets in the queue: `print_stations.prints_bills`, `POST orders/:id/bill/print`, `PUT stations/:sid/bills` (`bill-print.spec.ts`)
+- [x] 5. Web: order dialog, Bill button, choice in Settings
+- [x] 6. Windows app names a bill
+- [x] 7. Whole flow in a browser against a fake printer
