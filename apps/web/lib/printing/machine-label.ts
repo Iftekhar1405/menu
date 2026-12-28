@@ -9,6 +9,8 @@ export interface PrinterPc {
   lastSeenAt: string | null;
   printerState: string | null;
   printerError: string | null;
+  /** Where bills come out, in a shop with several PCs. */
+  printsBills: boolean;
   outputs: { job: string; deviceLabel: string; paperWidth: number }[];
 }
 
