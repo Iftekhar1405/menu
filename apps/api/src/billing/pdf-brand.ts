@@ -1,4 +1,9 @@
 import { SITE_HOST } from "@menu/shared";
+import { DOCUMENT_FONTS } from "../common/document-fonts";
+
+/** What `doc.font` is given: pdfkit reads a file once per document. */
+export const REGULAR = DOCUMENT_FONTS.regular;
+export const BOLD = DOCUMENT_FONTS.bold;
 
 /**
  * Brand pieces shared by the receipt and the bill.
@@ -50,11 +55,12 @@ export function drawCredit(
   const markSize = fontSize * 0.85;
   const label = SITE_HOST;
 
-  doc.font("Helvetica").fontSize(fontSize);
+  doc.font(REGULAR).fontSize(fontSize);
   const labelWidth = doc.widthOfString(label);
   const groupLeft = left + (width - (markSize + 2 + labelWidth)) / 2;
 
-  drawMark(doc, groupLeft, y, markSize);
+  // The line is taller than its letters; the mark sits beside the letters.
+  drawMark(doc, groupLeft, y + fontSize * 0.35, markSize);
   doc.save();
   doc.fillColor("#1C1C1E").opacity(0.55);
   doc.text(label, groupLeft + markSize + 2, y + 0.4, { lineBreak: false });

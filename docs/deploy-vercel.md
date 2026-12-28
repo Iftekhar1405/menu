@@ -474,10 +474,6 @@ broken in the worst way: quietly, and only under concurrency.
 
 ## Known rough edges
 
-- **QR card text may render blank.** `@resvg/resvg-js` draws with system fonts,
-  and Vercel's runtime image carries very few. If text comes out blank or as
-  tofu, bundle a `.ttf` with the app and pass it through resvg's
-  `font.fontFiles` option in `qr.service.ts`.
 - **Cold starts are slow.** A Nest container plus the Prisma engine is a heavy
   boot — several seconds. The cached bootstrap keeps concurrent cold requests
   from each paying for it, but the first request after idle is still slow.
