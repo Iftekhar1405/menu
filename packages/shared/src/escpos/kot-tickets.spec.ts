@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { KotContents } from "../kot";
 import { encodeKotPaper, type KotPaper } from "./kot-tickets";
-import { encodeTicket } from "./tickets";
+import { encodeTicket, type BillTicket } from "./tickets";
 
 const contents: KotContents = {
   token: 14,
@@ -125,4 +125,58 @@ it.each([[58, 32], [80, 48]] as const)("never overflows a %imm roll", (w, cols) 
     expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(cols);
     if (p.kind !== "test") expect(lines.join(" ").replace(/\s+/g, " ")).toContain("the big one, left");
   }
+});
+
+describe("a bill", () => {
+  const bill: BillTicket = {
+    kind: "bill",
+    businessName: "Taste of Hyderabad",
+    addressLines: ["12-3-45 Banjara Hills, Hyderabad 500034"],
+    gstin: "36AABCT1234K1Z5",
+    billNumber: 208,
+    tableLabel: "7",
+    token: 14,
+    issuedAt: "2026-10-04T16:01:00.000Z",
+    taxLine: "GST 5% (incl.)",
+    subtotal: "1223.81",
+    taxTotal: "61.19",
+    serviceCharge: "64.50",
+    serviceChargeRate: "5",
+    roundOff: "-0.19",
+    total: "1290.00",
+    receiptFooter: "Thank you — see you again!",
+    lines: [
+      { name: "Chicken Biryani", variant: "Full", quantity: 2, unitPrice: "320.00", lineTotal: "640.00" },
+      { name: "Irani Chai", variant: null, quantity: 2, unitPrice: "30.00", lineTotal: "60.00" },
+    ],
+  };
+  const paper = (over: Partial<BillTicket> = {}, label: "none" | "duplicate" = "none"): KotPaper => ({
+    kind: "bill", bill: { ...bill, ...over }, label,
+  });
+  const line = (over: object) => [{ ...bill.lines[0]!, ...over }];
+
+  it.each([58, 80] as const)("keeps the approved layout, byte for byte, at %imm", (w) => {
+    expect(encodeKotPaper(paper(), w)).toEqual(encodeTicket(bill, w));
+  });
+
+  it("draws a Hindi name, and still says what it costs", () => {
+    const drawn: string[] = [];
+    const out = trimmed(encodeKotPaper(paper({ lines: line({ name: "पनीर टिक्का", variant: "हाफ" }) }), 80, (t) => {
+      drawn.push(t);
+      return { widthBytes: 1, height: 1, bits: new Uint8Array(1) };
+    }));
+    expect(drawn).toEqual(["पनीर टिक्का", "हाफ"]);
+    expect(out.join("\n")).toMatch(/2 x 320\.00 +640\.00/);
+  });
+
+  it("loses no part of a long name, and nothing off the edge of the roll", () => {
+    const name = "Hyderabadi Double Ka Meetha With Extra Cream";
+    const out = read(encodeKotPaper(paper({ lines: line({ name }) }), 58));
+    expect(out.map((l) => l.trim()).join(" ")).toContain(name);
+    for (const l of out) expect(l.length).toBeLessThanOrEqual(32);
+  });
+
+  it("says when it may be a second copy", () => {
+    expect(trimmed(encodeKotPaper(paper({}, "duplicate"), 80))).toContain("*** MAY BE A DUPLICATE - CHECK ***");
+  });
 });

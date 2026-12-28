@@ -28,9 +28,20 @@ const kotContentsSchema = z.object({
 export type KotLine = z.infer<typeof kotLineSchema>;
 export type KotContents = z.infer<typeof kotContentsSchema>;
 
-export type PrintableTicket = { type: "kot" | "void"; contents: KotContents };
+/** A bill sent to one machine. No prices: they are put on the paper when it is claimed. */
+const billTicketSchema = z.object({
+  stationId: z.string(),
+  billNumber: z.number().int(),
+  token: z.number().int(),
+  tableLabel: z.string(),
+});
+export type BillJob = z.infer<typeof billTicketSchema>;
 
-const eventDataSchema = z.object({ kot: z.unknown(), void: z.unknown() }).partial();
+export type PrintableTicket =
+  | { type: "kot" | "void"; contents: KotContents }
+  | { type: "bill"; contents: BillJob };
+
+const eventDataSchema = z.object({ kot: z.unknown(), void: z.unknown(), bill: z.unknown() }).partial();
 
 /**
  * The ticket an order event carries, or null.
@@ -46,7 +57,8 @@ export function printableTicket(e: { kind: string; data: unknown }): PrintableTi
     const contents = kotContentsSchema.safeParse(data.data[type]);
     if (contents.success) return { type, contents: contents.data };
   }
-  return null;
+  const bill = billTicketSchema.safeParse(data.data.bill);
+  return bill.success ? { type: "bill", contents: bill.data } : null;
 }
 
 /**

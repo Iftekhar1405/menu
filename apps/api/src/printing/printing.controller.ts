@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Put } from "@nestjs/common";
 import { stationRenameSchema, type StationRenameInput } from "@menu/shared";
 import { CurrentUser } from "../common/decorators";
 import { ZodBody } from "../common/zod.pipe";
@@ -28,6 +28,16 @@ export class PrintingController {
     @Body(new ZodBody(stationRenameSchema)) body: StationRenameInput,
   ) {
     return this.stations.rename(user.id, bid, sid, body.name);
+  }
+
+  @Put(":sid/bills")
+  @HttpCode(204)
+  async bills(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("sid") sid: string,
+  ) {
+    await this.stations.printBillsOn(user.id, bid, sid);
   }
 
   @Delete(":sid")

@@ -13,14 +13,16 @@ import {
   type PrinterState,
   type ResultBody,
 } from "@menu/shared";
+import { BillingService } from "../billing/billing.service";
 import { loadEnv, usesRealtime } from "../config/env";
 import { businessChannel } from "../notifications/channel-name";
 import { PrismaService } from "../prisma/prisma.service";
 import { fromFunction } from "../printing/pg-errors";
+import { billTicketFrom } from "../printing/ticket-payload";
 import type { Device } from "./device.guard";
 import { drawLine } from "./line-raster";
 import type { Offer } from "./offer";
-import { LOOK_BACK_HOURS, askedAgain, loadTickets, type Job, type Receipt } from "./tickets";
+import { LOOK_BACK_HOURS, askedAgain, loadTickets, numberOn, type Job, type Receipt } from "./tickets";
 
 /** Older apps are told to update. Raise it only when one cannot work at all. */
 const MIN_APP_VERSION = "0.1.0";
@@ -35,7 +37,10 @@ export interface DeviceReport {
 
 @Injectable()
 export class JobsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly billing: BillingService,
+  ) {}
 
   async list(device: Device, report: DeviceReport): Promise<JobsResponse> {
     await this.prisma.db.printStation.update({
@@ -84,10 +89,11 @@ export class JobsService {
        FOR UPDATE`;
     const { width } = await this.printer(device);
 
-    // The whole round: a KOT needs its voids, and a void its KOT.
+    // The whole round: a KOT needs its voids, and a void its KOT. A bill has none.
     const round = await this.load(device, Prisma.sql`
       SELECT s.id FROM order_events s
-       WHERE s.round_id = (SELECT t.round_id FROM order_events t WHERE t.id = ${BigInt(eventId)})`);
+       WHERE s.round_id = (SELECT t.round_id FROM order_events t WHERE t.id = ${BigInt(eventId)})
+      UNION SELECT ${BigInt(eventId)}::bigint`);
     const job = round.find((j) => j.eventId.toString() === eventId);
     if (!job) throw new NotFoundException("Ticket not found");
 
@@ -97,21 +103,25 @@ export class JobsService {
     }
 
     const label = open ? (open.label as KotLabel) : labelFor(job.receipts);
-    const voids = round.filter((j) => j.ticket.type === "void");
+    const voids = round.flatMap((j) => (j.ticket.type === "void" ? [{ j, contents: j.ticket.contents }] : []));
     let paper: KotPaper;
-    if (job.ticket.type === "void") {
+    if (job.ticket.type === "bill") {
+      // As it stands now: the bill follows its order until the table is done.
+      const bill = await this.billing.forOrder(device.ownerId, device.businessId, job.orderId);
+      paper = { kind: "bill", bill: billTicketFrom(bill, job.ticket.contents.token), label };
+    } else if (job.ticket.type === "void") {
       paper = { kind: "void", contents: job.ticket.contents, label };
     } else {
       const { remaining, cancelled } = applyVoids(
         job.ticket.contents,
         // Handing over a claim again, only what was on it the first time.
-        voids.filter((j) => !open || wasOn(j, open)).map((j) => j.ticket.contents),
+        voids.filter(({ j }) => !open || wasOn(j, open)).map((v) => v.contents),
       );
       if (!open) {
         // Voids nobody has printed because this KOT was still to come. They
         // are on it now, or gone with it.
         const first = !job.receipts.some((r) => r.status === "printed" || r.status === "uncertain");
-        for (const j of voids) {
+        for (const { j } of voids) {
           if (j.offer !== "held" && !(first && ["waiting", "missed", "failed"].includes(j.offer))) continue;
           await this.take(device, j, "skipped", "none");
           await this.closeRequests(device, j.eventId);
@@ -219,7 +229,7 @@ export class JobsService {
         businessId: device.businessId,
         stationId: device.stationId,
         eventId: job.eventId,
-        job: "kitchen",
+        job: job.ticket.type === "bill" ? "bill" : "kitchen",
         attempt: (job.receipts.at(-1)?.attempt ?? 0) + 1,
         status,
         label,
@@ -274,7 +284,7 @@ function wasOn(j: Job, claim: Receipt): boolean {
 const toBase64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
 
 function toRow(j: Job): JobRow {
-  const { tableLabel, token, kotNumber } = j.ticket.contents;
+  const { tableLabel, token } = j.ticket.contents;
   const latest = j.receipts.at(-1);
   return {
     eventId: j.eventId.toString(),
@@ -282,7 +292,7 @@ function toRow(j: Job): JobRow {
     at: j.at.toISOString(),
     tableLabel,
     token,
-    kotNumber,
+    kotNumber: numberOn(j.ticket),
     error: latest?.error ?? null,
     askedAgain: askedAgain(j),
   };

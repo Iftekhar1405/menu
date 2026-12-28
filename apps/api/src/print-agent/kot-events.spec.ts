@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { printableTicket, type PrintableTicket } from "@menu/shared";
+
+type KitchenTicket = Exclude<PrintableTicket, { type: "bill" }>;
 import { setTimeout as sleep } from "node:timers/promises";
 import { Client } from "pg";
 import { ADMIN_URL, APP_URL, Venue } from "./venue.testutil";
@@ -9,9 +11,12 @@ let v: Venue;
 beforeAll(async () => { v = await Venue.create("Kot Events"); });
 afterAll(() => v.drop());
 
-const tickets = async (orderId: string): Promise<PrintableTicket[]> =>
-  (await v.events(orderId)).flatMap((e) => printableTicket(e) ?? []);
-const lines = (t: PrintableTicket) => t.contents.items.map((i) => `${i.quantity} ${i.name}`);
+const tickets = async (orderId: string): Promise<KitchenTicket[]> =>
+  (await v.events(orderId)).flatMap((e) => {
+    const t = printableTicket(e);
+    return t && t.type !== "bill" ? [t] : [];
+  });
+const lines = (t: KitchenTicket) => t.contents.items.map((i) => `${i.quantity} ${i.name}`);
 
 describe("a round reaching the kitchen", () => {
   it.each(["accepted", "preparing", "ready"] as const)("fires one KOT when it goes straight to %s", async (to) => {

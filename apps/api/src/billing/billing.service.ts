@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 import { BusinessesService } from "../businesses/businesses.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { TenantContext } from "../prisma/tenant-context";
@@ -252,6 +253,9 @@ export interface RatableOrder {
   businessType: string;
 }
 
+/** "240.00", as get_table_bill says it. A Decimal alone says "240". */
+const paise = (d: Prisma.Decimal) => d.toFixed(2);
+
 /** Prisma Decimals become strings so money never touches a JS float. */
 function shapeBill(bill: {
   id: string;
@@ -263,21 +267,21 @@ function shapeBill(bill: {
   pricesIncludeTax: boolean;
   businessSnapshot: unknown;
   receiptFooter: string | null;
-  subtotal: unknown;
-  taxTotal: unknown;
-  serviceCharge: unknown;
+  subtotal: Prisma.Decimal;
+  taxTotal: Prisma.Decimal;
+  serviceCharge: Prisma.Decimal;
   serviceChargeRate: unknown;
-  roundOff: unknown;
-  total: unknown;
+  roundOff: Prisma.Decimal;
+  total: Prisma.Decimal;
   lines: {
     id: string;
     name: string;
     variant: string | null;
     quantity: number;
-    unitPrice: unknown;
-    lineTotal: unknown;
+    unitPrice: Prisma.Decimal;
+    lineTotal: Prisma.Decimal;
     taxRate: unknown;
-    taxAmount: unknown;
+    taxAmount: Prisma.Decimal;
   }[];
 }): Bill {
   return {
@@ -290,21 +294,21 @@ function shapeBill(bill: {
     pricesIncludeTax: bill.pricesIncludeTax,
     business: bill.businessSnapshot as Bill["business"],
     receiptFooter: bill.receiptFooter,
-    subtotal: String(bill.subtotal),
-    taxTotal: String(bill.taxTotal),
-    serviceCharge: String(bill.serviceCharge),
+    subtotal: paise(bill.subtotal),
+    taxTotal: paise(bill.taxTotal),
+    serviceCharge: paise(bill.serviceCharge),
     serviceChargeRate: String(bill.serviceChargeRate),
-    roundOff: String(bill.roundOff),
-    total: String(bill.total),
+    roundOff: paise(bill.roundOff),
+    total: paise(bill.total),
     lines: bill.lines.map((l) => ({
       id: l.id,
       name: l.name,
       variant: l.variant,
       quantity: l.quantity,
-      unitPrice: String(l.unitPrice),
-      lineTotal: String(l.lineTotal),
+      unitPrice: paise(l.unitPrice),
+      lineTotal: paise(l.lineTotal),
       taxRate: String(l.taxRate),
-      taxAmount: String(l.taxAmount),
+      taxAmount: paise(l.taxAmount),
     })),
   };
 }

@@ -2,7 +2,7 @@ import type { KotContents, KotLine } from "../kot";
 import { EscPos, toCp437 } from "./bytes";
 import { centre, columnsFor, rule, twoCol, wrap, type PaperWidth } from "./layout";
 import { needsRaster, rasterBytes, withoutDecoration, withoutSymbols, type RasterLine } from "./raster";
-import { formatTicketClock, formatTicketTime } from "./tickets";
+import { formatTicketClock, formatTicketTime, type BillLineTicket, type BillTicket } from "./tickets";
 
 /** Whether an earlier copy of this ticket did, or may have, come out. */
 export type KotLabel = "none" | "reprint" | "duplicate";
@@ -11,6 +11,7 @@ export type KotPaper =
   /** `contents.items` is what is still to be cooked; `cancelled` is the rest. */
   | { kind: "kot"; contents: KotContents; label: KotLabel; cancelled: KotLine[] }
   | { kind: "void"; contents: KotContents; label: KotLabel }
+  | { kind: "bill"; bill: BillTicket; label: KotLabel }
   | { kind: "test"; businessName: string; stationName: string };
 
 const LABEL: Record<Exclude<KotLabel, "none">, string> = {
@@ -50,6 +51,8 @@ export function encodeKotPaper(
       return t.kot(p.contents, p.label, p.cancelled);
     case "void":
       return t.voidSlip(p.contents, p.label);
+    case "bill":
+      return t.bill(p.bill, p.label);
     case "test":
       return t.test(p.businessName, p.stationName, width);
   }
@@ -179,6 +182,76 @@ class KotWriter {
     this.items(c.items);
     this.total(c.items);
     return this.p.cut().bytes();
+  }
+
+  /**
+   * The approved bill (billSlip in tickets.ts), and names it could not print:
+   * Hindi is drawn, and one too long for its line wraps instead of being cut.
+   */
+  bill(b: BillTicket, label: KotLabel): Uint8Array {
+    const { p, cols } = this;
+    this.centred(b.businessName);
+    for (const a of b.addressLines) this.centred(a);
+    if (b.gstin) this.centred(`GSTIN ${b.gstin}`);
+    this.label(label);
+    p.line();
+
+    const number = `Bill #${b.billNumber}`;
+    if (this.fits(b.tableLabel, cols - number.length - 7)) {
+      p.line(twoCol(number, `Table ${toCp437(withoutDecoration(b.tableLabel))}`, cols));
+    } else {
+      p.line(number);
+      this.typed("Table ", b.tableLabel);
+    }
+    p.line(twoCol(`Token ${b.token}`, formatTicketTime(b.issuedAt), cols));
+    p.line(rule(cols));
+    for (const l of b.lines) this.billLine(l);
+
+    p.line(rule(cols, "-"));
+    p.line(twoCol("Subtotal", b.subtotal, cols));
+    if (b.taxLine) p.line(twoCol(b.taxLine, b.taxTotal, cols));
+    const hasService = Number(b.serviceCharge) > 0;
+    if (hasService) p.line(twoCol(`Service charge ${b.serviceChargeRate}%`, b.serviceCharge, cols));
+    if (Number(b.roundOff) !== 0) p.line(twoCol("Round off", b.roundOff, cols));
+
+    p.line(rule(cols));
+    p.bold(true).line(twoCol("TOTAL", b.total, cols)).bold(false);
+    p.line(rule(cols));
+    p.line();
+    this.centred("This is a receipt, not a GST tax invoice.");
+    if (hasService) {
+      p.line();
+      this.centred("Service charge is voluntary. Ask us to remove it.");
+    }
+    if (b.receiptFooter) {
+      p.line();
+      this.centred(b.receiptFooter);
+    }
+    return p.cut().bytes();
+  }
+
+  /** The amount goes beside the name if it fits there, else under it. */
+  private billLine(l: BillLineTicket): void {
+    const { p, cols } = this;
+    const each = `   ${l.quantity} x ${l.unitPrice}`;
+    const beside = this.fits(l.name, cols - l.lineTotal.length - 1);
+    if (beside) p.line(twoCol(toCp437(withoutDecoration(l.name)), l.lineTotal, cols));
+    else this.typed("", l.name);
+
+    const first = beside ? each : twoCol(each, l.lineTotal, cols);
+    if (!l.variant) p.line(first);
+    else if (beside && this.fits(l.variant, cols - each.length - 3)) {
+      p.line(`${each} - ${toCp437(withoutDecoration(l.variant))}`);
+    } else {
+      p.line(first);
+      this.typed("", l.variant, "", { margin: 3 });
+    }
+  }
+
+  /** Whether the printer has every letter of it, and room for them on one line. */
+  private fits(text: string, room: number): boolean {
+    const clean = withoutDecoration(text);
+    return clean !== "" && !needsRaster(clean) && toCp437(clean).length <= room;
   }
 
   test(businessName: string, stationName: string, width: PaperWidth): Uint8Array {

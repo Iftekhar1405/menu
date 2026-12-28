@@ -210,7 +210,7 @@ export function createAgent(ports: AgentPorts, events: AgentEvents): Agent {
 
     let s: Submission;
     try {
-      s = await printer.submit(bytes, `KOT ${row.kotNumber} - Table ${row.tableLabel}`);
+      s = await printer.submit(bytes, `${row.type === "bill" ? "Bill" : "KOT"} ${row.kotNumber} - Table ${row.tableLabel}`);
     } catch (err) {
       s = { state: "uncertain", error: describe(err) };
     }
