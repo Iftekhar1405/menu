@@ -22,7 +22,7 @@ import { createStore } from "../app/store";
 import { mayCheck } from "../app/update-policy";
 import type { Answer, Shown } from "../bridge";
 import { startSpool, type ChildLike } from "../spool/port";
-import { explain, say, text, type Lang } from "../ui/text";
+import { TICKET, explain, say, text, type Lang } from "../ui/text";
 import { startGuard } from "./guard";
 import { createTray } from "./tray";
 import { startUpdates } from "./updates";
@@ -170,7 +170,7 @@ async function run() {
       body = explain(lang, a.detail);
     } else {
       const t = a.ticket;
-      const ticket = say(lang, t.type === "void" ? "cancellation" : "kot", { number: t.kotNumber });
+      const ticket = say(lang, TICKET[t.type], { number: t.kotNumber });
       title = say(lang, t.status === "uncertain" ? "alertUnsure" : "alertFailed", { ticket });
       body = `${say(lang, "table", { table: t.tableLabel })}. ${explain(lang, t.error ?? "")}`;
     }

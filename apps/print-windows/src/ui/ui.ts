@@ -1,7 +1,7 @@
 import type { TicketUpdate } from "@menu/print-agent";
 import type { JobRow, PrinterInput } from "@menu/shared";
 import type { Answer, Bridge, Shown } from "../bridge";
-import { explain, headline, say, text, type Lang, type TextKey } from "./text";
+import { TICKET, explain, headline, say, text, type Lang, type TextKey } from "./text";
 
 const app = (window as unknown as { app: Bridge }).app;
 const at = (id: string) => document.getElementById(id)!;
@@ -198,7 +198,7 @@ function runningScreen() {
     const time = new Date(j.at).toLocaleTimeString(now.lang === "hi" ? "hi-IN" : "en-IN", { hour: "numeric", minute: "2-digit" });
     return h("li", { class: "row" },
       h("div", {},
-        h("div", {}, h("strong", {}, t(j.type === "void" ? "cancellation" : "kot", { number: j.kotNumber })), ` · ${t("table", { table: j.tableLabel })} · ${time}`),
+        h("div", {}, h("strong", {}, t(TICKET[j.type], { number: j.kotNumber })), ` · ${t("table", { table: j.tableLabel })} · ${time}`),
         h("div", { class: "small" }, state, reason ? h("span", { class: "muted" }, ` · ${reason}`) : null)),
       again);
   }
