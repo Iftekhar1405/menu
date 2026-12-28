@@ -850,7 +850,7 @@ function OrderCard({
               {formatMoney(String(total), currency)}
             </span>
           )}
-          <span className="flex flex-1 justify-end gap-1.5">
+          <span className="flex flex-1 flex-wrap justify-end gap-1.5">
             {primary && canRoleSetStatus(role, order.status, "cancelled") && (
               <Button variant="ghost" size="sm" onClick={onCancel} disabled={working}>
                 Cancel
