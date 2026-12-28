@@ -1,5 +1,6 @@
 import { CELL_ASPECT } from "@menu/shared";
 import { escapeXml, qrPath, round, truncate } from "./qr-path";
+import { svgText } from "./svg-text";
 
 /**
  * The dense cell for a printed sheet: a QR and the table's name, nothing else.
@@ -32,16 +33,16 @@ export async function buildCompactCellSvg(opts: CompactCellOptions): Promise<str
   const qrY = 8;
   const d = await qrPath(opts.url, { x: qrX, y: qrY, size: qrSize });
 
-  const label = escapeXml(truncate(opts.tableLabel, 18));
+  const label = truncate(opts.tableLabel, 18);
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${round(H)}mm"
-     viewBox="0 0 ${W} ${round(H)}" role="img" aria-label="QR code for ${label}">
+     viewBox="0 0 ${W} ${round(H)}" role="img" aria-label="QR code for ${escapeXml(label)}">
   <rect width="${W}" height="${round(H)}" fill="#FFFFFF"/>
 
   <path d="${d}" fill="#111111" shape-rendering="crispEdges"/>
 
-  <text x="${W / 2}" y="${round(qrY + qrSize + 14)}" text-anchor="middle"
-        font-family="Helvetica, Arial, sans-serif" font-size="8.5" font-weight="600"
-        fill="${accent}">${label}</text>
+  ${svgText(label, {
+    x: W / 2, y: qrY + qrSize + 14, size: 8.5, bold: true, anchor: "middle", fill: accent,
+  })}
 </svg>`;
 }

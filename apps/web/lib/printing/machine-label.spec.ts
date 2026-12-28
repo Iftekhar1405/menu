@@ -5,7 +5,7 @@ const now = new Date("2026-12-23T14:00:00.000Z");
 const ago = (seconds: number) => new Date(now.getTime() - seconds * 1000).toISOString();
 const pc = (over: Partial<PrinterPc> = {}): PrinterPc => ({
   id: "1", name: "Kitchen PC", platform: "windows", appVersion: "0.1.0", pendingVersion: null,
-  lastSeenAt: ago(20), printerState: "ready", printerError: null,
+  lastSeenAt: ago(20), printerState: "ready", printerError: null, printsBills: false,
   outputs: [{ job: "kitchen", deviceLabel: "EPSON", paperWidth: 80 }], ...over,
 });
 

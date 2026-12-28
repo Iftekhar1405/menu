@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   type SheetOrientation,
@@ -11,6 +12,7 @@ import {
 import { ApiError, api, downloadFile } from "@/lib/api-client";
 import { useSession } from "@/components/session";
 import { useConfirm } from "@/components/confirm";
+import { TakeOrder } from "@/components/order/take-order";
 import { Banner, Button, Empty, Field, Input, Select, cx } from "@/components/ui";
 
 interface TableRow {
@@ -68,6 +70,8 @@ export default function TablesPage() {
     style: SheetStyle;
   }>({ paper: "a4", orientation: "portrait", size: "medium", style: "card" });
   const [printing, setPrinting] = useState(false);
+  const [ordering, setOrdering] = useState<TableRow | null>(null);
+  const [placed, setPlaced] = useState<string | null>(null);
 
   const plan = useMemo(() => {
     if (selected.length === 0) return null;
@@ -201,7 +205,7 @@ export default function TablesPage() {
             Tables
           </h1>
           <p className="mt-1 text-[14px] text-muted">
-            Each table gets its own QR code. Select tables to batch-print.
+            Take an order for a table, or print its QR code. Select tables to batch-print.
           </p>
         </div>
         <div className="flex gap-2">
@@ -215,6 +219,17 @@ export default function TablesPage() {
       </header>
 
       {error && <div className="mb-6"><Banner>{error}</Banner></div>}
+
+      <div role="status">
+        {placed && (
+          <p className="mb-6 rounded-2xl border border-line bg-surface px-4 py-3 text-[14px] text-ink">
+            {placed}{" "}
+            <Link href="/orders" className="font-medium underline underline-offset-2">
+              See orders
+            </Link>
+          </p>
+        )}
+      </div>
 
       {/* Add form */}
       {showAdd && (
@@ -407,6 +422,21 @@ export default function TablesPage() {
                   <span className="mt-0.5 block text-[10px] text-faint">Paused</span>
                 )}
 
+                {table.isActive && (
+                  <button
+                    type="button"
+                    aria-label={`Add order for table ${table.label}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPlaced(null);
+                      setOrdering(table);
+                    }}
+                    className="spring mt-2 h-9 w-full rounded-lg bg-[var(--accent-soft)] text-[12.5px] font-semibold text-[var(--accent-strong)] hover:bg-[var(--accent-mid)]"
+                  >
+                    + Add order
+                  </button>
+                )}
+
                 {/* Actions row */}
                 <div
                   className="mt-auto flex items-center gap-1 pt-2"
@@ -439,6 +469,18 @@ export default function TablesPage() {
             );
           })}
         </div>
+      )}
+
+      {ordering && (
+        <TakeOrder
+          business={current}
+          table={ordering}
+          onClose={() => setOrdering(null)}
+          onPlaced={(order) => {
+            setPlaced(`Order #${order.dailyNumber} for table ${ordering.label} has gone to the kitchen.`);
+            setOrdering(null);
+          }}
+        />
       )}
     </div>
   );

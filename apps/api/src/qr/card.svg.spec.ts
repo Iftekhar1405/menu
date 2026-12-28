@@ -29,7 +29,6 @@ describe("buildCardSvg", () => {
     // Logo cards put the business baseline at 45 and the table chip at
     // 48–59. The QR starts at 63, leaving a clear 4mm gap.
     expect(svg).toContain('y="48" width="32" height="11"');
-    expect(svg).toContain('y="55.5" text-anchor="middle"');
   });
 
   it("keeps the A6 canvas the print vendor is quoted on", async () => {

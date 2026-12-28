@@ -1,6 +1,6 @@
 import PDFDocument from "pdfkit";
 import type { Bill } from "./billing.service";
-import { drawCredit, drawLogo, money } from "./pdf-brand";
+import { BOLD, REGULAR, drawCredit, drawLogo, money } from "./pdf-brand";
 
 /**
  * The bill: A5, laid out as a document rather than a till slip.
@@ -46,7 +46,7 @@ export function buildBillPdf(bill: Bill, logo: Buffer | null): Promise<Buffer> {
     const metaWidth = 42 * MM;
     const nameWidth = W - M - textLeft - metaWidth - 4 * MM;
 
-    doc.fillColor(INK).font("Helvetica-Bold").fontSize(15);
+    doc.fillColor(INK).font(BOLD).fontSize(15);
     doc.text(b.name, textLeft, y + 1, { width: nameWidth });
     let leftY = doc.y;
 
@@ -60,21 +60,21 @@ export function buildBillPdf(bill: Bill, logo: Buffer | null): Promise<Buffer> {
       .join("\n");
 
     if (address) {
-      doc.font("Helvetica").fontSize(8).fillColor(MUTED);
+      doc.font(REGULAR).fontSize(8).fillColor(MUTED);
       doc.text(address, textLeft, leftY + 1.5, { width: nameWidth });
       leftY = doc.y;
     }
     if (b.gstin) {
-      doc.font("Helvetica").fontSize(8).fillColor(MUTED);
+      doc.font(REGULAR).fontSize(8).fillColor(MUTED);
       doc.text(`GSTIN ${b.gstin}`, textLeft, leftY + 1, { width: nameWidth });
       leftY = doc.y;
     }
 
     // Meta block, right aligned.
     const metaLeft = W - M - metaWidth;
-    doc.font("Helvetica-Bold").fontSize(11).fillColor(INK);
+    doc.font(BOLD).fontSize(11).fillColor(INK);
     doc.text("BILL", metaLeft, y + 2, { width: metaWidth, align: "right" });
-    doc.font("Helvetica").fontSize(8.5).fillColor(MUTED);
+    doc.font(REGULAR).fontSize(8.5).fillColor(MUTED);
     doc.text(`No. ${bill.billNumber}`, metaLeft, doc.y + 1, {
       width: metaWidth,
       align: "right",
@@ -107,7 +107,7 @@ export function buildBillPdf(bill: Bill, logo: Buffer | null): Promise<Buffer> {
     const nameW = cQty - M - 3 * MM;
 
     const headerRow = () => {
-      doc.font("Helvetica-Bold").fontSize(7.5).fillColor(MUTED);
+      doc.font(BOLD).fontSize(7.5).fillColor(MUTED);
       doc.text("ITEM", M, y, { width: nameW, lineBreak: false });
       doc.text("QTY", cQty, y, { width: 10 * MM, align: "right", lineBreak: false });
       doc.text("RATE", cRate, y, { width: 18 * MM, align: "right", lineBreak: false });
@@ -142,7 +142,7 @@ export function buildBillPdf(bill: Bill, logo: Buffer | null): Promise<Buffer> {
     for (const item of bill.lines) {
       const label = item.variant ? `${item.name} (${item.variant})` : item.name;
 
-      doc.font("Helvetica").fontSize(9).fillColor(INK);
+      doc.font(REGULAR).fontSize(9).fillColor(INK);
       doc.text(label, M, y, { width: nameW });
       const rowBottom = doc.y;
 
@@ -177,7 +177,7 @@ export function buildBillPdf(bill: Bill, logo: Buffer | null): Promise<Buffer> {
 
     const totalRow = (label: string, value: string, bold = false, size = 9) => {
       doc
-        .font(bold ? "Helvetica-Bold" : "Helvetica")
+        .font(bold ? BOLD : REGULAR)
         .fontSize(size)
         .fillColor(bold ? INK : MUTED);
       doc.text(label, totalsLeft, y, { width: labelW, lineBreak: false });
@@ -215,7 +215,7 @@ export function buildBillPdf(bill: Bill, logo: Buffer | null): Promise<Buffer> {
     let f = H - M - 20 * MM;
 
     if (Number(bill.serviceCharge) > 0) {
-      doc.font("Helvetica").fontSize(7).fillColor(MUTED);
+      doc.font(REGULAR).fontSize(7).fillColor(MUTED);
       doc.text(
         "Service charge is optional and can be removed on request.",
         M,
@@ -226,14 +226,14 @@ export function buildBillPdf(bill: Bill, logo: Buffer | null): Promise<Buffer> {
     }
 
     if (bill.receiptFooter) {
-      doc.font("Helvetica").fontSize(8.5).fillColor(INK);
+      doc.font(REGULAR).fontSize(8.5).fillColor(INK);
       doc.text(bill.receiptFooter, M, f, { width: INNER, align: "center" });
       f = doc.y + 2 * MM;
     }
 
     // Said on the document itself rather than left for a GST-registered
     // business to discover from a customer.
-    doc.font("Helvetica").fontSize(7).fillColor(MUTED);
+    doc.font(REGULAR).fontSize(7).fillColor(MUTED);
     doc.text("This is a receipt, not a GST tax invoice.", M, f, {
       width: INNER,
       align: "center",

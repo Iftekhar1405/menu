@@ -19,7 +19,7 @@ import { PublicService } from "./public/public.service";
 import { RevalidateClient } from "./public/revalidate.client";
 import { QrController } from "./qr/qr.controller";
 import { QrService } from "./qr/qr.service";
-import { OrdersController, TableOrderController } from "./orders/orders.controller";
+import { OrdersController, StaffOrderController, TableOrderController } from "./orders/orders.controller";
 import { OrdersService } from "./orders/orders.service";
 import { TablesController } from "./tables/tables.controller";
 import { TablesService } from "./tables/tables.service";
@@ -38,6 +38,7 @@ import { StaffService } from "./staff/staff.service";
 import { PrintingController } from "./printing/printing.controller";
 import { StationsService } from "./printing/stations.service";
 import { PairController, PrinterCodesController } from "./print-agent/pairing.controller";
+import { BillPrintService } from "./print-agent/bill-print.service";
 import { JobsService } from "./print-agent/jobs.service";
 import { ProblemsController } from "./print-agent/problems.controller";
 import { ProblemsService } from "./print-agent/problems.service";
@@ -56,6 +57,7 @@ import { PairingService } from "./print-agent/pairing.service";
     TablesController,
     OrdersController,
     TableOrderController,
+    StaffOrderController,
     BillingController,
     TableBillingController,
     MerchController,
@@ -89,6 +91,7 @@ import { PairingService } from "./print-agent/pairing.service";
     StationsService,
     PairingService,
     JobsService,
+    BillPrintService,
     ProblemsService,
     // Authenticated by default: a new controller is protected unless it
     // explicitly opts out with @Public.

@@ -96,6 +96,20 @@ export default function PrintingSettingsPage() {
     }
   }
 
+  async function printBillsOn(station: PrinterPc) {
+    if (!current || busyIds.has(station.id)) return;
+    markBusy(station.id);
+    setError(null);
+    try {
+      await api.put(`/businesses/${current.id}/stations/${station.id}/bills`);
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "That didn't save. Try again.");
+    } finally {
+      clearBusy(station.id);
+    }
+  }
+
   async function revoke(station: PrinterPc) {
     if (!current || busyIds.has(station.id)) return;
     // Revoking is how a lost or stolen machine stops printing, so it is
@@ -127,7 +141,8 @@ export default function PrintingSettingsPage() {
           Printing
         </h1>
         <p className="mt-1 text-[14.5px] text-muted">
-          Every order you accept prints as a kitchen ticket on the PCs listed here.
+          Every order you accept prints as a kitchen ticket on the PCs listed here. Bills print on
+          one of them.
         </p>
       </header>
 
@@ -226,6 +241,20 @@ export default function PrintingSettingsPage() {
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
+
+                  {/* With one PC there is nothing to choose. */}
+                  {stations.length > 1 && (
+                    <label className="mt-2 flex min-h-[44px] cursor-pointer items-center gap-2.5 text-[14px] text-ink">
+                      <input
+                        type="radio"
+                        name="prints-bills"
+                        className="size-4 accent-[var(--accent)]"
+                        checked={station.printsBills}
+                        onChange={() => void printBillsOn(station)}
+                      />
+                      Print bills here
+                    </label>
+                  )}
 
                   {renaming !== station.id && (
                     <footer className="mt-3 flex flex-wrap justify-end gap-1.5">

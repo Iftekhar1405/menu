@@ -63,7 +63,7 @@ export async function loadTickets(
     ) k ON true
     WHERE e.business_id = ${businessId}::uuid
       AND e.id IN (${which})
-      AND (e.data ? 'kot' OR e.data ? 'void')
+      AND (e.data ? 'kot' OR e.data ? 'void' OR e.data ? 'bill')
     ORDER BY e.id`;
   if (events.length === 0) return new Map(stations.map((m) => [m.id, []]));
 
@@ -74,7 +74,7 @@ export async function loadTickets(
     where: {
       businessId,
       stationId,
-      job: "kitchen",
+      job: { in: ["kitchen", "bill"] },
       eventId: { in: events.flatMap((e) => (e.kotId === null ? [e.id] : [e.id, e.kotId])) },
     },
     orderBy: { attempt: "asc" },
@@ -102,6 +102,8 @@ export async function loadTickets(
     events.flatMap((e): Job[] => {
       const ticket = printableTicket(e);
       if (!ticket) return [];
+      // Every machine prints every KOT. A bill is for the one it was sent to.
+      if (ticket.type === "bill" && ticket.contents.stationId !== station.id) return [];
       const mine = receipts.get(key(station.id, e.id)) ?? [];
       const requestedAt = requests.get(key(station.id, e.id)) ?? null;
       const offer = offerFor({
@@ -133,4 +135,9 @@ export async function loadTickets(
 export function askedAgain(j: Job): boolean {
   const latest = j.receipts.at(-1);
   return j.requestedAt !== null && (!latest || j.requestedAt > latest.claimedAt);
+}
+
+/** The number a person would call it by. */
+export function numberOn(t: PrintableTicket): number {
+  return t.type === "bill" ? t.contents.billNumber : t.contents.kotNumber;
 }

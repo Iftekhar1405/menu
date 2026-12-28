@@ -1,15 +1,16 @@
 import { z } from "zod";
 
-/** A KOT or cancellation the kitchen may not have on paper. */
+/** A KOT, cancellation or bill that may not have come out. */
 export interface PrintProblem {
   /** order_events.id, as a string: it is a bigint. */
   eventId: string;
-  type: "kot" | "void";
+  type: "kot" | "void" | "bill";
   at: string;
   orderId: string;
   roundId: string | null;
   tableLabel: string;
   token: number;
+  /** A bill's own number, when it is one. */
   kotNumber: number;
   /** The machines it did not print on, and none that it did. */
   machines: {
@@ -27,6 +28,14 @@ export interface PrintProblemsResponse {
   /** Oldest first. */
   problems: PrintProblem[];
 }
+
+/** What became of asking for a bill on paper. */
+export type BillPrintResult =
+  /** Sent to this machine. */
+  | { sentTo: string }
+  /** Not sent, so the PDF is the way. `machine` is the one that is not ready. */
+  | { sentTo: null; why: "no-printer" | "not-chosen" }
+  | { sentTo: null; why: "not-ready"; machine: string };
 
 /** One ticket, or whatever KOT a round fired. */
 export const printRequestSchema = z.union([

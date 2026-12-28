@@ -860,6 +860,9 @@ model PrintStation {
   printerError String? @map("printer_error")
   /// An update it has downloaded and not yet installed.
   pendingVersion String? @map("pending_version")
+  /// Where bills come out, in a shop with several. One at most, by a partial
+  /// unique index in the migration.
+  printsBills    Boolean @default(false) @map("prints_bills")
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 

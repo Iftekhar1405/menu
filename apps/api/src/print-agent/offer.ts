@@ -25,7 +25,7 @@ const MAX_DOUBTFUL = 2;
 export type Offer = "waiting" | "missed" | "failed" | "busy" | "held" | "settled";
 
 export interface OfferInput {
-  type: "kot" | "void";
+  type: "kot" | "void" | "bill";
   at: Date;
   now: Date;
   stationCreatedAt: Date;
