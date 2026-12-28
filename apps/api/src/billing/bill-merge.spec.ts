@@ -183,3 +183,37 @@ describe("generate_bill line merging", () => {
     expect(lines.map((l) => l.tax_rate)).toEqual(["5.00", "18.00"]);
   });
 });
+
+describe("a bill asked for before the table has finished", () => {
+  const bill = async (orderId: string) => {
+    await app.query(`SELECT generate_bill($1, $2)`, [orderId, biz]);
+    const r = await admin.query(
+      `SELECT b.id, b.bill_number, b.total::text, (SELECT SUM(quantity)::int FROM bill_lines WHERE bill_id = b.id) AS dishes
+         FROM bills b WHERE order_id = $1`,
+      [orderId],
+    );
+    expect(r.rows).toHaveLength(1);
+    return r.rows[0];
+  };
+  const openOrder = async (table: string) =>
+    (await admin.query(`SELECT id FROM orders WHERE table_id = $1`, [table])).rows[0].id as string;
+
+  it("charges for what is ordered afterwards, under the same number", async () => {
+    await admin.query(`UPDATE menu_items SET price = 320.00 WHERE id = $1`, [biryani]);
+    const table = await freshTable();
+    await place(table, biryani, 1);
+    const order = await openOrder(table);
+    const first = await bill(order);
+    await place(table, biryani, 2);
+    const second = await bill(order);
+    expect(second).toMatchObject({ bill_number: first.bill_number, dishes: 3 });
+    expect(Number(second.total)).toBeGreaterThan(Number(first.total));
+  });
+
+  it("is the very same bill if nothing was", async () => {
+    const table = await freshTable();
+    await place(table, biryani, 1);
+    const order = await openOrder(table);
+    expect(await bill(order)).toEqual(await bill(order));
+  });
+});
