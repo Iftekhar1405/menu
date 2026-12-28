@@ -19,7 +19,7 @@ import { PublicService } from "./public/public.service";
 import { RevalidateClient } from "./public/revalidate.client";
 import { QrController } from "./qr/qr.controller";
 import { QrService } from "./qr/qr.service";
-import { OrdersController, TableOrderController } from "./orders/orders.controller";
+import { OrdersController, StaffOrderController, TableOrderController } from "./orders/orders.controller";
 import { OrdersService } from "./orders/orders.service";
 import { TablesController } from "./tables/tables.controller";
 import { TablesService } from "./tables/tables.service";
@@ -56,6 +56,7 @@ import { PairingService } from "./print-agent/pairing.service";
     TablesController,
     OrdersController,
     TableOrderController,
+    StaffOrderController,
     BillingController,
     TableBillingController,
     MerchController,

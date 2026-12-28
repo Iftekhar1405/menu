@@ -84,6 +84,25 @@ export class OrdersService {
     tableId: string,
     lines: PlaceLine[],
   ): Promise<PlacedOrder | null> {
+    const order = await this.tenant.withoutTenant((db) =>
+      this.insertRound(db, businessId, tableId, lines),
+    );
+
+    // Awaited, not fired and forgotten. On a serverless runtime the instance
+    // can be frozen the moment the response is written, so work left running
+    // past that point is not slow — it simply never happens. The method
+    // swallows its own failures, so this cannot cost the diner their order.
+    if (order) await this.notifications.announceRound(businessId, tableId, order);
+
+    return order;
+  }
+
+  private async insertRound(
+    db: Pick<PrismaService["db"], "$queryRaw">,
+    businessId: string,
+    tableId: string,
+    lines: PlaceLine[],
+  ): Promise<PlacedOrder | null> {
     if (lines.length === 0) throw new BadRequestException("Add something first");
 
     const payload = JSON.stringify(
@@ -93,31 +112,20 @@ export class OrdersService {
         quantity: l.quantity,
       })),
     );
-
-    const order = await this.tenant.withoutTenant(async (db) => {
-      try {
-        const rows = await db.$queryRaw<
-          { place_table_round: PlacedOrder | null }[]
-        >`SELECT place_table_round(${tableId}::uuid, ${businessId}::uuid, ${payload}::jsonb) AS place_table_round`;
-        return rows[0]?.place_table_round ?? null;
-      } catch (err) {
-        // The function raises check_violation for anything the diner can fix
-        // themselves — a sold-out dish, a missing size. Those are 400s with
-        // the message as written, not 500s.
-        const message = err instanceof Error ? err.message : "";
-        const match = /ERROR: (.+)/.exec(message);
-        if (match) throw new BadRequestException(cleanPgMessage(match[1]!));
-        throw err;
-      }
-    });
-
-    // Awaited, not fired and forgotten. On a serverless runtime the instance
-    // can be frozen the moment the response is written, so work left running
-    // past that point is not slow — it simply never happens. The method
-    // swallows its own failures, so this cannot cost the diner their order.
-    if (order) await this.notifications.announceRound(businessId, tableId, order);
-
-    return order;
+    try {
+      const rows = await db.$queryRaw<
+        { place_table_round: PlacedOrder | null }[]
+      >`SELECT place_table_round(${tableId}::uuid, ${businessId}::uuid, ${payload}::jsonb) AS place_table_round`;
+      return rows[0]?.place_table_round ?? null;
+    } catch (err) {
+      // The function raises check_violation for anything the person ordering
+      // can fix themselves — a sold-out dish, a missing size. Those are 400s
+      // with the message as written, not 500s.
+      const message = err instanceof Error ? err.message : "";
+      const match = /ERROR: (.+)/.exec(message);
+      if (match) throw new BadRequestException(cleanPgMessage(match[1]!));
+      throw err;
+    }
   }
 
   /**
@@ -432,6 +440,34 @@ export class OrdersService {
     if (kitchen) {
       await this.tenant.afterCommit(() => this.notifications.announceReachedKitchen(businessId));
     }
+  }
+
+  /**
+   * A round the owner takes by mouth, accepted as it is placed.
+   *
+   * Nobody is left to accept it: the person who would is the one who typed
+   * it in. So it goes straight to the kitchen, KOT and all, and no "New
+   * order" notification is sent to tell them of their own order. One
+   * transaction, so there is never a round placed and not accepted.
+   */
+  async placeByStaff(userId: string, businessId: string, tableId: string, lines: PlaceLine[]) {
+    await this.businesses.assertOwns(userId, businessId);
+    const table = await this.prisma.db.table.findFirst({
+      where: { id: tableId, businessId },
+      select: { id: true },
+    });
+    if (!table) throw new NotFoundException("Table not found");
+
+    const order = await this.insertRound(this.prisma.db, businessId, tableId, lines);
+    if (!order) throw new ConflictException("That order did not go through. Try again.");
+
+    // The newest is ours: placing it took the table's lock, held until commit.
+    const round = await this.prisma.db.orderRound.findFirstOrThrow({
+      where: { orderId: order.id, businessId },
+      orderBy: { seq: "desc" },
+      select: { id: true },
+    });
+    return this.setRoundStatus(userId, businessId, order.id, round.id, "accepted");
   }
 
   /**
