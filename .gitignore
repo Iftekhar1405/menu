@@ -24,5 +24,7 @@ test-results/
 *.tsbuildinfo
 .vercel
 apps/web/e2e/shots/
+apps/print-windows/e2e/shots/
+apps/print-windows/release/
 apps/web/test-results/
 apps/api/.uploads/
