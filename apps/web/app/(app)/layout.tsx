@@ -205,7 +205,9 @@ function Shell({ children }: { children: React.ReactNode }) {
         </aside>
 
         {/* ── Page content ──────────────────────────────────────────────── */}
-        <main className="pb-tabs min-w-0 lg:pb-0 lg:h-full lg:overflow-y-auto">{children}</main>
+        {/* relative: absolutely positioned children (sr-only text included) must
+            scroll with this pane, not stretch the document behind it. */}
+        <main className="pb-tabs relative min-w-0 lg:pb-0 lg:h-full lg:overflow-y-auto">{children}</main>
 
         {/* ── Mobile tab bar ─────────────────────────────────────────────── */}
         <nav
