@@ -29,6 +29,8 @@ const BILL: Bill = {
   serviceChargeRate: "0",
   roundOff: "0.00",
   total: "210.00",
+  paymentMode: null,
+  paidAt: null,
   lines: [
     {
       id: "l1",
