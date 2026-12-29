@@ -1,0 +1,54 @@
+import type { Order } from "./types";
+
+/** What a table is doing right now, as the Tables page shows it. */
+export type TableStatus = "free" | "new" | "kitchen" | "ready" | "served" | "paused";
+
+/**
+ * Each table's orders, the one that matters first: the open order, then
+ * anything served and not yet paid, newest first.
+ *
+ * The two lists are separate reads, so an order served in between is in both.
+ * The served copy is the later truth and the only one kept.
+ */
+export function ordersByTable(open: Order[], unpaid: Order[]): Map<string, Order[]> {
+  const served = new Set(unpaid.map((o) => o.id));
+  const newestFirst = [...unpaid].sort((a, b) => Date.parse(b.placedAt) - Date.parse(a.placedAt));
+  const map = new Map<string, Order[]>();
+  for (const order of [...open.filter((o) => !served.has(o.id)), ...newestFirst]) {
+    const list = map.get(order.table.id);
+    if (list) list.push(order);
+    else map.set(order.table.id, [order]);
+  }
+  return map;
+}
+
+/** Pausing stops new orders, not the one being cooked, so an order wins. */
+export function tableStatus(isActive: boolean, orders: Order[]): TableStatus {
+  switch (orders[0]?.status) {
+    case "placed":
+      return "new";
+    case "accepted":
+    case "preparing":
+      return "kitchen";
+    case "ready":
+      return "ready";
+    case "completed":
+      return "served";
+    default:
+      return isActive ? "free" : "paused";
+  }
+}
+
+/**
+ * The bill's total once served. Before that the bill may predate the latest
+ * round, so the lines are added up instead.
+ */
+export function orderAmount(order: Order): string {
+  if (order.status === "completed" && order.bill) return order.bill.total;
+  return String(
+    order.rounds
+      .filter((r) => r.status !== "cancelled")
+      .flatMap((r) => r.items)
+      .reduce((sum, i) => sum + Number(i.unitPrice ?? 0) * i.quantity, 0),
+  );
+}

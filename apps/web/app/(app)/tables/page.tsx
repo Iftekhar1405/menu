@@ -13,6 +13,10 @@ import { ApiError, api, downloadFile } from "@/lib/api-client";
 import { useSession } from "@/components/session";
 import { useConfirm } from "@/components/confirm";
 import { TakeOrder } from "@/components/order/take-order";
+import { TableOrder } from "@/components/tables/table-order";
+import { useTableOrders } from "@/components/tables/use-table-orders";
+import { statusLabel } from "@/lib/board-actions";
+import { tableStatus, type TableStatus } from "@/lib/table-status";
 import { Banner, Button, Empty, Field, Input, Select, cx } from "@/components/ui";
 
 interface TableRow {
@@ -23,33 +27,44 @@ interface TableRow {
   isActive: boolean;
 }
 
-type TableStatus = "blank" | "active" | "printed" | "paused";
-
-function tableStatus(t: TableRow): TableStatus {
-  if (!t.isActive) return "paused";
-  return "blank";
-}
-
-const STATUS_COLORS: Record<TableStatus, string> = {
-  blank:   "bg-surface border-line text-ink",
-  active:  "bg-[#dbeafe] border-[#93c5fd] text-[#1e40af] dark:bg-[rgba(59,130,246,0.18)] dark:border-[rgba(59,130,246,0.3)] dark:text-[#93c5fd]",
-  printed: "bg-[#d1fae5] border-[#6ee7b7] text-[#065f46] dark:bg-[rgba(16,185,129,0.18)] dark:border-[rgba(16,185,129,0.3)] dark:text-[#6ee7b7]",
-  paused:  "bg-raised border-line text-faint",
+/**
+ * Fill, border and dot per status. Colour is never the only signal: every
+ * card also says its status in words.
+ */
+const STATUS_LOOK: Record<TableStatus, { label: string; card: string; dot: string }> = {
+  free: {
+    label: "Free",
+    card: "bg-surface border-line text-ink",
+    dot: "bg-[#94a3b8]",
+  },
+  new: {
+    label: "New order",
+    card: "bg-[#ffedd5] border-[#f97316] text-[#7c2d12] dark:bg-[rgba(249,115,22,0.2)] dark:border-[#f97316] dark:text-[#fdba74]",
+    dot: "bg-[#f97316]",
+  },
+  kitchen: {
+    label: "In the kitchen",
+    card: "bg-[#dbeafe] border-[#3b82f6] text-[#1e40af] dark:bg-[rgba(59,130,246,0.18)] dark:border-[#3b82f6] dark:text-[#93c5fd]",
+    dot: "bg-[#3b82f6]",
+  },
+  ready: {
+    label: "Ready",
+    card: "bg-[#d1fae5] border-[#10b981] text-[#065f46] dark:bg-[rgba(16,185,129,0.18)] dark:border-[#10b981] dark:text-[#6ee7b7]",
+    dot: "bg-[#10b981]",
+  },
+  served: {
+    label: "Served, not paid",
+    card: "bg-[#ede9fe] border-[#8b5cf6] text-[#5b21b6] dark:bg-[rgba(139,92,246,0.2)] dark:border-[#8b5cf6] dark:text-[#c4b5fd]",
+    dot: "bg-[#8b5cf6]",
+  },
+  paused: {
+    label: "Paused",
+    card: "bg-raised border-dashed border-line text-muted",
+    dot: "bg-[#64748b]",
+  },
 };
 
-const STATUS_DOT: Record<TableStatus, string> = {
-  blank:   "bg-[#94a3b8]",
-  active:  "bg-[#3b82f6]",
-  printed: "bg-[#10b981]",
-  paused:  "bg-[#f59e0b]",
-};
-
-const STATUS_LABEL: Record<TableStatus, string> = {
-  blank:   "Blank",
-  active:  "Running",
-  printed: "Printed",
-  paused:  "Paused",
-};
+const STATUSES = Object.keys(STATUS_LOOK) as TableStatus[];
 
 export default function TablesPage() {
   const { current } = useSession();
@@ -72,6 +87,8 @@ export default function TablesPage() {
   const [printing, setPrinting] = useState(false);
   const [ordering, setOrdering] = useState<TableRow | null>(null);
   const [placed, setPlaced] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<TableRow | null>(null);
+  const live = useTableOrders(current?.id);
 
   const plan = useMemo(() => {
     if (selected.length === 0) return null;
@@ -194,6 +211,13 @@ export default function TablesPage() {
   }
 
   const allSelected = selected.length === tables.length && tables.length > 0;
+  const counts = new Map<TableStatus, number>();
+  if (live.orders) {
+    for (const t of tables) {
+      const status = tableStatus(t.isActive, live.orders.get(t.id) ?? []);
+      counts.set(status, (counts.get(status) ?? 0) + 1);
+    }
+  }
   const someSelected = selected.length > 0 && selected.length < tables.length;
 
   return (
@@ -205,7 +229,7 @@ export default function TablesPage() {
             Tables
           </h1>
           <p className="mt-1 text-[14px] text-muted">
-            Take an order for a table, or print its QR code. Select tables to batch-print.
+            See what each table is doing, take an order, or print its QR code. Select tables to batch-print.
           </p>
         </div>
         <div className="flex gap-2">
@@ -297,12 +321,18 @@ export default function TablesPage() {
       {/* Status legend */}
       {tables.length > 0 && (
         <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-2">
-          {(["blank","active","printed","paused"] as TableStatus[]).map((s) => (
+          {STATUSES.map((s) => (
             <span key={s} className="flex items-center gap-1.5 text-[12.5px] text-muted">
-              <span className={cx("h-2.5 w-2.5 rounded-full", STATUS_DOT[s])} />
-              {STATUS_LABEL[s]} Table
+              <span className={cx("h-2.5 w-2.5 rounded-full", STATUS_LOOK[s].dot)} />
+              {STATUS_LOOK[s].label}
+              {live.orders && <span className="tnum font-semibold text-ink">{counts.get(s) ?? 0}</span>}
             </span>
           ))}
+          {live.stale && (
+            <span role="status" className="text-[12.5px] font-medium text-[#B3261E] dark:text-[#fca5a5]">
+              Could not refresh table statuses. Trying again.
+            </span>
+          )}
         </div>
       )}
 
@@ -384,7 +414,10 @@ export default function TablesPage() {
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-3">
           {tables.map((table) => {
-            const status = tableStatus(table);
+            const orders = live.orders?.get(table.id) ?? [];
+            // Not called free until the orders have been read once.
+            const status = live.orders || !table.isActive ? tableStatus(table.isActive, orders) : null;
+            const look = STATUS_LOOK[status ?? "free"];
             const isSelected = selected.includes(table.id);
             const isBusy = busy?.startsWith(table.id);
             return (
@@ -392,7 +425,7 @@ export default function TablesPage() {
                 key={table.id}
                 className={cx(
                   "spring group relative flex flex-col rounded-2xl border-2 p-3 cursor-pointer",
-                  STATUS_COLORS[status],
+                  look.card,
                   isSelected && "ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-paper",
                 )}
                 onClick={() => toggleSelected(table.id)}
@@ -411,15 +444,33 @@ export default function TablesPage() {
                   />
                 </label>
 
-                {/* Status dot */}
-                <span className={cx("absolute top-2 right-2 h-2 w-2 rounded-full", STATUS_DOT[status])} />
+                <button
+                  type="button"
+                  aria-label={`Current order for table ${table.label}`}
+                  title="Current order"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setViewing(table);
+                  }}
+                  className="spring absolute right-0.5 top-0.5 flex size-9 items-center justify-center rounded-full hover:bg-[rgba(0,0,0,0.08)] dark:hover:bg-[rgba(255,255,255,0.1)]"
+                >
+                  <InfoIcon />
+                </button>
 
                 {/* Table name */}
-                <span className="mt-4 block text-[13px] font-semibold leading-tight truncate">
+                <span className="mt-6 block text-[15px] font-semibold leading-tight truncate">
                   {table.label}
                 </span>
-                {!table.isActive && (
-                  <span className="mt-0.5 block text-[10px] text-faint">Paused</span>
+                <span className="mt-1 flex min-h-4 items-center gap-1.5 text-[11.5px] font-semibold leading-tight">
+                  {status && (
+                    <>
+                      <span className={cx("size-2 shrink-0 rounded-full", look.dot)} />
+                      {orders[0] && status !== "new" ? statusLabel(orders[0].status) : look.label}
+                    </>
+                  )}
+                </span>
+                {!table.isActive && status !== "paused" && (
+                  <span className="mt-0.5 block text-[11px]">Paused</span>
                 )}
 
                 {table.isActive && (
@@ -471,6 +522,20 @@ export default function TablesPage() {
         </div>
       )}
 
+      {viewing && (
+        <TableOrder
+          table={viewing}
+          orders={live.orders && (live.orders.get(viewing.id) ?? [])}
+          currency={current.currency}
+          onAdd={() => {
+            setViewing(null);
+            setPlaced(null);
+            setOrdering(viewing);
+          }}
+          onClose={() => setViewing(null)}
+        />
+      )}
+
       {ordering && (
         <TakeOrder
           business={current}
@@ -479,10 +544,20 @@ export default function TablesPage() {
           onPlaced={(order) => {
             setPlaced(`Order #${order.dailyNumber} for table ${ordering.label} has gone to the kitchen.`);
             setOrdering(null);
+            void live.reload();
           }}
         />
       )}
     </div>
+  );
+}
+
+function InfoIcon() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 7.5v.01" />
+    </svg>
   );
 }
 
