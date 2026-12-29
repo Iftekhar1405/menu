@@ -6,7 +6,7 @@ import { NotificationsService } from "../notifications/notifications.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { TenantContext } from "../prisma/tenant-context";
 import { fromFunction } from "../printing/pg-errors";
-import { LOOK_BACK_HOURS, askedAgain, loadTickets, type Job } from "./tickets";
+import { LOOK_BACK_HOURS, askedAgain, loadTickets, numberOn, type Job } from "./tickets";
 
 /** Long enough for a healthy printer, short enough that nobody has gone to look. */
 const LATE_MS = 60_000;
@@ -22,7 +22,7 @@ export class ProblemsService {
   ) {}
 
   async list(userId: string, businessId: string): Promise<PrintProblemsResponse> {
-    await this.businesses.assertAccess(userId, businessId, { allow: ["owner", "kitchen"] });
+    const { role } = await this.businesses.assertAccess(userId, businessId, { allow: ["owner", "kitchen"] });
     const machines = await this.machines(businessId);
     // Every open board asks this every few seconds, and most shops have none.
     if (machines.length === 0) return { machines: 0, problems: [] };
@@ -43,9 +43,11 @@ export class ProblemsService {
     for (const m of machines) {
       for (const j of byMachine.get(m.id)!) {
         if (!isLate(j)) continue;
+        // The kitchen has nothing to do with bills.
+        if (j.ticket.type === "bill" && role === "kitchen") continue;
         const hidden = dismissed.get(j.eventId);
         if (hidden && !(j.requestedAt && j.requestedAt > hidden)) continue;
-        const { tableLabel, token, kotNumber } = j.ticket.contents;
+        const { tableLabel, token } = j.ticket.contents;
         const p = problems.get(j.eventId) ?? {
           eventId: j.eventId.toString(),
           type: j.ticket.type,
@@ -54,7 +56,7 @@ export class ProblemsService {
           roundId: j.roundId,
           tableLabel,
           token,
-          kotNumber,
+          kotNumber: numberOn(j.ticket),
           machines: [],
         };
         p.machines.push({
@@ -94,14 +96,16 @@ export class ProblemsService {
         ? Prisma.sql`SELECT ${BigInt(body.eventId)}::bigint`
         : Prisma.sql`SELECT r.id FROM order_events r WHERE r.round_id = ${body.roundId}::uuid AND r.data ? 'kot'`,
     );
-    const eventId = byMachine.get(machines[0]!.id)![0]?.eventId;
+    // A bill is on one machine's list only, a KOT on every one's.
+    const theirs = machines.flatMap((m) => {
+      const j = byMachine.get(m.id)![0];
+      return j ? [{ id: m.id, j }] : [];
+    });
+    const eventId = theirs[0]?.j.eventId;
     if (eventId === undefined) throw new NotFoundException("Ticket not found");
 
-    const without = machines.filter((m) => {
-      const j = byMachine.get(m.id)![0]!;
-      return UNPRINTED.has(j.offer) && !cameOut(j);
-    });
-    const asked = "eventId" in body && without.length > 0 ? without : machines;
+    const without = theirs.filter(({ j }) => UNPRINTED.has(j.offer) && !cameOut(j));
+    const asked = "eventId" in body && without.length > 0 ? without : theirs;
     for (const m of asked) {
       await fromFunction(() =>
         this.prisma.db.$queryRaw`

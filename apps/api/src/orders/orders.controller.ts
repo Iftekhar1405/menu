@@ -5,6 +5,7 @@ import {
   GoneException,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -243,5 +244,21 @@ export class OrdersController {
     @Param("id") id: string,
   ) {
     return this.orders.listEvents(user.id, bid, id);
+  }
+}
+
+/** An order taken at the table by whoever runs the shop, rather than by its QR. */
+@Controller("businesses/:bid/tables/:tid/orders")
+export class StaffOrderController {
+  constructor(private readonly orders: OrdersService) {}
+
+  @Post()
+  place(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("tid", ParseUUIDPipe) tid: string,
+    @Body(new ZodBody(placeSchema)) body: z.infer<typeof placeSchema>,
+  ) {
+    return this.orders.placeByStaff(user.id, bid, tid, body.items);
   }
 }

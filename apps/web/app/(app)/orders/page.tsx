@@ -11,7 +11,7 @@ import {
   type PaymentMode,
   type PrintProblem,
 } from "@menu/shared";
-import { api, downloadFile } from "@/lib/api-client";
+import { api } from "@/lib/api-client";
 import { createFreshness } from "@/lib/freshness";
 import { useSession } from "@/components/session";
 import { useConfirm } from "@/components/confirm";
@@ -27,6 +27,7 @@ import {
 } from "@/lib/board-actions";
 import { ProblemsStrip } from "@/components/printing/problems-strip";
 import { problemForRound } from "@/lib/printing/problems";
+import { useBill } from "@/lib/printing/use-bill";
 import { usePrintProblems } from "@/lib/printing/use-print-problems";
 import { PaySheet } from "@/components/sales/pay-sheet";
 import type { Order, OrderRound } from "@/lib/types";
@@ -86,6 +87,7 @@ export default function OrdersPage() {
   const { current, me } = useSession();
   const confirm = useConfirm();
   const paper = usePrintProblems(current?.id);
+  const bill = useBill(current?.id);
   const [orders, setOrders] = useState<Order[]>([]);
   const [past, setPast] = useState<Order[]>([]);
   /** Served, not settled — including yesterday's, which `past` never holds. */
@@ -370,6 +372,15 @@ export default function OrdersPage() {
         onDismiss={paper.dismiss}
       />
 
+      {/* Over the board: Bill is pressed on whichever card is on screen. */}
+      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] z-30 flex justify-center px-5 lg:bottom-6">
+        {bill.notice && (
+          <p className="animate-fade-in max-w-[440px] rounded-2xl border border-line bg-surface px-4 py-3 text-[14px] text-ink shadow-lift">
+            {bill.notice}
+          </p>
+        )}
+      </div>
+
       {loading ? (
         <p className="text-[14px] text-faint">Loading…</p>
       ) : orders.length === 0 && collect.length === 0 && past.length === 0 ? (
@@ -452,15 +463,12 @@ export default function OrdersPage() {
                           }
                           onClose={() => void closeOrder(order, "completed")}
                           onCancel={() => void closeOrder(order, "cancelled")}
-                          onBill={async (format) => {
-                            await api
-                              .post(`/businesses/${current.id}/orders/${order.id}/bill`)
-                              .catch(() => undefined);
-                            await downloadFile(
-                              `/businesses/${current.id}/orders/${order.id}/bill/pdf?format=${format}`,
-                              `${format}-table-${order.table.label}.pdf`,
-                            );
+                          onBill={async () => {
+                            setBusy(`${order.id}:bill`);
+                            await bill.print(order);
+                            setBusy(null);
                           }}
+                          onBillPdf={() => void bill.pdf(order)}
                         />
                       </div>
                     );
@@ -484,6 +492,7 @@ export default function OrdersPage() {
       {past.length > 0 && (
         <ServedToday
           orders={past}
+          bill={bill}
           businessId={current.id}
           currency={current.currency}
           showMoney={showsMoney(role)}
@@ -563,6 +572,9 @@ function ToCollect({
   );
 }
 
+/** Paper from the shop's printer, or either document as a file. */
+type BillWanted = "bill" | "pdf" | "receipt";
+
 /**
  * What has already gone out today.
  *
@@ -575,8 +587,10 @@ function ServedToday({
   businessId,
   currency,
   showMoney,
+  bill,
 }: {
   orders: Order[];
+  bill: ReturnType<typeof useBill>;
   businessId: string;
   currency: string;
   showMoney: boolean;
@@ -584,20 +598,10 @@ function ServedToday({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
-  async function download(order: Order, format: "bill" | "receipt") {
-    setBusy(`${order.id}:${format}`);
-    try {
-      // Generating is idempotent.
-      await api
-        .post(`/businesses/${businessId}/orders/${order.id}/bill`)
-        .catch(() => undefined);
-      await downloadFile(
-        `/businesses/${businessId}/orders/${order.id}/bill/pdf?format=${format}`,
-        `${format}-table-${order.table.label}.pdf`,
-      );
-    } finally {
-      setBusy(null);
-    }
+  async function get(order: Order, what: BillWanted) {
+    setBusy(`${order.id}:${what}`);
+    await (what === "bill" ? bill.print(order) : bill.pdf(order, what === "receipt" ? "receipt" : "bill"));
+    setBusy(null);
   }
 
   return (
@@ -630,7 +634,7 @@ function ServedToday({
                 businessId={businessId}
                 busy={busy}
                 showMoney={showMoney}
-                onDownload={download}
+                onBill={get}
               />
             );
           })}
@@ -647,7 +651,7 @@ function ServedOrderRow({
   businessId,
   busy,
   showMoney,
-  onDownload,
+  onBill,
 }: {
   order: Order;
   total: number;
@@ -655,7 +659,7 @@ function ServedOrderRow({
   businessId: string;
   busy: string | null;
   showMoney: boolean;
-  onDownload: (order: Order, format: "bill" | "receipt") => void;
+  onBill: (order: Order, what: BillWanted) => void;
 }) {
   const [openTimeline, setOpenTimeline] = useState(false);
   const [events, setEvents] = useState<OrderEvent[] | null>(null);
@@ -709,15 +713,24 @@ function ServedOrderRow({
             <Button
               size="sm"
               loading={busy === `${order.id}:bill`}
-              onClick={() => onDownload(order, "bill")}
+              onClick={() => onBill(order, "bill")}
             >
               Bill
             </Button>
             <Button
               size="sm"
               variant="ghost"
+              loading={busy === `${order.id}:pdf`}
+              onClick={() => onBill(order, "pdf")}
+              title="Download the bill"
+            >
+              PDF
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
               loading={busy === `${order.id}:receipt`}
-              onClick={() => onDownload(order, "receipt")}
+              onClick={() => onBill(order, "receipt")}
             >
               Receipt
             </Button>
@@ -772,6 +785,7 @@ function OrderCard({
   onClose,
   onCancel,
   onBill,
+  onBillPdf,
 }: {
   order: Order;
   rounds: OrderRound[];
@@ -790,7 +804,8 @@ function OrderCard({
   onAdvanceRound: (round: OrderRound, status: Status) => void;
   onClose: () => void;
   onCancel: () => void;
-  onBill: (format: "bill" | "receipt") => void;
+  onBill: () => void;
+  onBillPdf: () => void;
 }) {
   const [openTimeline, setOpenTimeline] = useState(false);
   const [events, setEvents] = useState<OrderEvent[] | null>(null);
@@ -958,16 +973,27 @@ function OrderCard({
               {formatMoney(String(total), currency)}
             </span>
           )}
-          <span className="flex flex-1 justify-end gap-1.5">
+          <span className="flex flex-1 flex-wrap justify-end gap-1.5">
             {primary && canRoleSetStatus(role, order.status, "cancelled") && (
               <Button variant="ghost" size="sm" onClick={onCancel} disabled={working}>
                 Cancel
               </Button>
             )}
             {primary && (
-              <Button variant="ghost" size="sm" onClick={() => onBill("bill")} disabled={working}>
-                Bill
-              </Button>
+              <>
+                <Button variant="ghost" size="sm" onClick={onBillPdf} disabled={working} title="Download the bill">
+                  PDF
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onBill}
+                  loading={busy === `${order.id}:bill`}
+                  disabled={working}
+                >
+                  Bill
+                </Button>
+              </>
             )}
             {solo && soloAction && (
               <Button

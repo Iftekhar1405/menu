@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   NotFoundException,
   Param,
   Patch,
@@ -22,6 +23,7 @@ import {
 } from "../tables/table-session";
 import { MediaService } from "../media/media.service";
 import { BillingService, type Bill } from "./billing.service";
+import { BillPrintService } from "../print-agent/bill-print.service";
 import { buildBillPdf } from "./bill.pdf";
 import { buildReceiptPdf } from "./receipt.pdf";
 
@@ -62,6 +64,7 @@ export class BillingController {
   constructor(
     private readonly billing: BillingService,
     private readonly media: MediaService,
+    private readonly printer: BillPrintService,
   ) {}
 
   private async render(bill: Bill, format: DocFormat): Promise<Buffer> {
@@ -87,6 +90,17 @@ export class BillingController {
     @Param("id") id: string,
   ) {
     return this.billing.forOrder(user.id, bid, id);
+  }
+
+  /** On paper if the shop's printer is ready; says so if not. */
+  @Post("orders/:id/bill/print")
+  @HttpCode(200)
+  print(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("id") id: string,
+  ) {
+    return this.printer.print(user.id, bid, id);
   }
 
   @Get("orders/:id/bill/pdf")

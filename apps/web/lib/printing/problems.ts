@@ -4,7 +4,8 @@ const names = (all: string[]) =>
   all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
 
 export function problemText(p: PrintProblem): string {
-  const what = `${p.type === "void" ? "Cancellation for KOT" : "KOT"} ${p.kotNumber}`;
+  const kind = { kot: "KOT", void: "Cancellation for KOT", bill: "Bill" }[p.type];
+  const what = `${kind} ${p.kotNumber}`;
   const where = names(p.machines.map((m) => m.name));
   const how = p.machines.every((m) => m.asked)
     ? `sent again, waiting for ${where}`

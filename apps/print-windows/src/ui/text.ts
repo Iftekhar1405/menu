@@ -47,6 +47,7 @@ const en = {
   nothingYet: "KOTs appear here when an order is accepted.",
   kot: "KOT {number}",
   cancellation: "Cancellation, KOT {number}",
+  bill: "Bill {number}",
   table: "Table {table}",
   again: "Print again",
   tooOld: "Too old to print by itself",
@@ -125,6 +126,7 @@ const hi: Record<TextKey, string> = {
   nothingYet: "ऑर्डर स्वीकार होते ही KOT यहाँ दिखेंगे।",
   kot: "KOT {number}",
   cancellation: "कैंसल, KOT {number}",
+  bill: "बिल {number}",
   table: "टेबल {table}",
   again: "दोबारा छापिए",
   tooOld: "पुराना हो गया, अपने आप नहीं छपेगा",
@@ -204,3 +206,6 @@ export function headline(lang: Lang, v: AppView): { tone: Tone; words: string } 
   if (v.status === "working") return { tone: "ok", words: t.working };
   return { tone: "offline", words: t.offline };
 }
+
+/** What a ticket is called, by its type. */
+export const TICKET = { kot: "kot", void: "cancellation", bill: "bill" } as const;

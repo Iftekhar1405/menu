@@ -48,10 +48,12 @@ export type PrinterState = (typeof printerStates)[number];
 export interface JobRow {
   /** order_events.id. A string: it is a bigint, and JSON has no such thing. */
   eventId: string;
-  type: "kot" | "void";
+  /** An app from before bills shows one as a KOT, and prints it all the same. */
+  type: "kot" | "void" | "bill";
   at: string;
   tableLabel: string;
   token: number;
+  /** A bill's own number, when it is one. */
   kotNumber: number;
   /** Why the last attempt did not print, if it did not. */
   error: string | null;

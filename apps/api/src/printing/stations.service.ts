@@ -34,6 +34,25 @@ export class StationsService {
     return this.prisma.db.printStation.update({ where: { id: stationId }, data: { name } });
   }
 
+  /** Bills come out here from now on, and nowhere else. */
+  async printBillsOn(userId: string, businessId: string, stationId: string): Promise<void> {
+    await this.businesses.assertAccess(userId, businessId, { allow: ["owner"] });
+    const station = await this.prisma.db.printStation.findFirst({
+      where: { id: stationId, businessId, revokedAt: null },
+      select: { id: true },
+    });
+    if (!station) throw new NotFoundException("Printer PC not found");
+    // The old one first: the database allows one at a time.
+    await this.prisma.db.printStation.updateMany({
+      where: { businessId, printsBills: true, id: { not: stationId } },
+      data: { printsBills: false },
+    });
+    await this.prisma.db.printStation.update({
+      where: { id: stationId },
+      data: { printsBills: true },
+    });
+  }
+
   /**
    * Revoked, not deleted: the receipts pointing at it are the record.
    *

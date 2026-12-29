@@ -1,5 +1,6 @@
-import { escapeXml, qrPath, round, truncate } from "./qr-path";
+import { escapeXml, qrPath, truncate } from "./qr-path";
 import { markSvgMarkup, BRAND_NAME } from "@menu/shared";
+import { svgText } from "./svg-text";
 
 /**
  * The QR card an owner downloads and prints.
@@ -53,9 +54,9 @@ export async function buildCardSvg(opts: CardOptions): Promise<string> {
   const tableBlock = opts.tableLabel
     ? `<rect x="${W / 2 - 16}" y="${tableY}" width="32" height="11" rx="5.5"
              fill="${accent}" opacity="0.10"/>
-       <text x="${W / 2}" y="${tableY + 7.5}" text-anchor="middle"
-             font-family="Helvetica, Arial, sans-serif" font-size="6.2" font-weight="600"
-             fill="${accent}">${escapeXml(truncate(opts.tableLabel, 12))}</text>`
+       ${svgText(truncate(opts.tableLabel, 12), {
+         x: W / 2, y: tableY + 7.5, size: 6.2, bold: true, anchor: "middle", fill: accent,
+       })}`
     : "";
 
   const logoBlock = opts.logoDataUri
@@ -86,22 +87,22 @@ export async function buildCardSvg(opts: CardOptions): Promise<string> {
 
   ${logoBlock}
 
-  <text x="${W / 2}" y="${nameY}" text-anchor="middle"
-        font-family="Helvetica, Arial, sans-serif" font-size="7" font-weight="600"
-        fill="#1C1C1E">${escapeXml(truncate(opts.businessName, 26))}</text>
+  ${svgText(truncate(opts.businessName, 26), {
+    x: W / 2, y: nameY, size: 7, bold: true, anchor: "middle", fill: "#1C1C1E",
+  })}
 
   ${tableBlock}
 
   <path d="${d}" fill="#111111" shape-rendering="crispEdges"/>
 
-  <text x="${W / 2}" y="${qrY + qrSize + 12}" text-anchor="middle"
-        font-family="Helvetica, Arial, sans-serif" font-size="5" font-weight="500"
-        letter-spacing="0.3" fill="${accent}">${escapeXml(caption)}</text>
+  ${svgText(caption, {
+    x: W / 2, y: qrY + qrSize + 12, size: 5, anchor: "middle", track: 0.3, fill: accent,
+  })}
 
   ${markGlyph(wmMarkX, wmBaseline - WM_MARK + 0.85, WM_MARK)}
-  <text x="${round(wmTextX)}" y="${round(wmBaseline)}" text-anchor="start"
-        font-family="Helvetica, Arial, sans-serif" font-size="${WM_SIZE}"
-        letter-spacing="${WM_TRACK}" fill="#1C1C1E" opacity="0.45">${WATERMARK}</text>
+  ${svgText(WATERMARK, {
+    x: wmTextX, y: wmBaseline, size: WM_SIZE, track: WM_TRACK, fill: "#1C1C1E", opacity: 0.45,
+  })}
 </svg>`;
 }
 

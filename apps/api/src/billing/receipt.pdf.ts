@@ -1,6 +1,6 @@
 import PDFDocument from "pdfkit";
 import type { Bill } from "./billing.service";
-import { drawCredit, drawLogo, money as fmtMoney } from "./pdf-brand";
+import { BOLD, REGULAR, drawCredit, drawLogo, money as fmtMoney } from "./pdf-brand";
 
 /**
  * A thermal-receipt-shaped PDF: 80mm wide, height grown to fit.
@@ -35,14 +35,14 @@ export function buildReceiptPdf(bill: Bill, logo: Buffer | null): Promise<Buffer
       opts: { size?: number; bold?: boolean; align?: "left" | "center" | "right"; gap?: number } = {},
     ) => {
       doc
-        .font(opts.bold ? "Helvetica-Bold" : "Helvetica")
+        .font(opts.bold ? BOLD : REGULAR)
         .fontSize(opts.size ?? 8)
         .text(text, PAD, y, { width: INNER, align: opts.align ?? "left" });
       y = doc.y + (opts.gap ?? 1);
     };
 
     const row = (left: string, right: string, bold = false, size = 8) => {
-      doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(size);
+      doc.font(bold ? BOLD : REGULAR).fontSize(size);
       const startY = y;
       doc.text(left, PAD, startY, { width: INNER - 60, align: "left" });
       const leftBottom = doc.y;
