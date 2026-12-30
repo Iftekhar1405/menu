@@ -303,9 +303,14 @@ export class MenuService {
 
   /** Bumps the menu timestamp and pushes the public page a new version. */
   private async touch(businessId: string): Promise<void> {
-    const business = await this.prisma.db.business.update({
+    // Many, not one: a kitchen login may switch a dish off but not write to the
+    // business, and an update that finds no row would undo the switch with it.
+    await this.prisma.db.business.updateMany({
       where: { id: businessId },
       data: { menuUpdatedAt: new Date() },
+    });
+    const business = await this.prisma.db.business.findUniqueOrThrow({
+      where: { id: businessId },
       select: { publicCode: true },
     });
     await this.revalidate.menu(business.publicCode);

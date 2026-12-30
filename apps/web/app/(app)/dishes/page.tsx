@@ -81,7 +81,7 @@ export default function DishesPage() {
     );
 
     try {
-      await api.patch(`/businesses/${current.id}/menu/items/${item.id}/availability`, {
+      await api.patch(`/businesses/${current.id}/items/${item.id}/availability`, {
         isAvailable: next,
       });
     } catch (err) {
