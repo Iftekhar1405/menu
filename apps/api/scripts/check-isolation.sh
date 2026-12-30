@@ -205,7 +205,7 @@ A_CAT=$(curl -s -X POST "$API/businesses/$A_BID/categories" \
   -d '{"name":"Mains"}' | json_field '["id"]')
 A_ITEM=$(curl -s -X POST "$API/businesses/$A_BID/items" \
   -H "Authorization: Bearer $A_TOKEN" -H 'Content-Type: application/json' \
-  -d "{\"categoryId\":\"$A_CAT\",\"name\":\"Dosa\",\"price\":\"120.00\"}" | json_field '["id"]')
+  -d "{\"categoryId\":\"$A_CAT\",\"name\":\"Dosa\",\"price\":120,\"isAvailable\":true,\"allergens\":[],\"variants\":[],\"photos\":[]}" | json_field '["id"]')
 
 # A real placed order, so $A_ORDER names something that actually exists
 # rather than resolving empty and letting the status probes below pass for
@@ -222,17 +222,37 @@ A_ORDER=$(curl -s "$API/businesses/$A_BID/orders?scope=open" \
 
 echo "Kitchen against the rest of its own tenant and tenant B — every line must be refused:"
 probe "kitchen cannot read tenant B's orders"     404 -H "Authorization: Bearer $K_TOKEN" "$API/businesses/$B_BID/orders"
-probe "kitchen cannot read its own venue's bills" 404 -H "Authorization: Bearer $K_TOKEN" "$API/businesses/$A_BID/bills"
+probe "kitchen cannot read its own venue's bills" 404 -H "Authorization: Bearer $K_TOKEN" "$API/businesses/$A_BID/bills?from=2020-01-01&to=2020-12-31"
 probe "kitchen cannot read tax settings"          404 -H "Authorization: Bearer $K_TOKEN" "$API/businesses/$A_BID/tax"
 probe "kitchen cannot list staff"                 404 -H "Authorization: Bearer $K_TOKEN" "$API/businesses/$A_BID/staff"
 probe "kitchen cannot create staff"               404 -H "Authorization: Bearer $K_TOKEN" -X POST "$API/businesses/$A_BID/staff" \
   -H 'Content-Type: application/json' -d '{"fullName":"X","identifier":"+919000000000","country":"IN"}'
 probe "kitchen cannot edit a dish"                404 -H "Authorization: Bearer $K_TOKEN" -X PUT "$API/businesses/$A_BID/items/$A_ITEM" \
-  -H 'Content-Type: application/json' -d '{"name":"Hacked","price":"1.00"}'
+  -H 'Content-Type: application/json' -d "{\"categoryId\":\"$A_CAT\",\"name\":\"Hacked\",\"price\":1,\"isAvailable\":true,\"allergens\":[],\"variants\":[],\"photos\":[]}"
 probe "kitchen cannot complete an order"          403 -H "Authorization: Bearer $K_TOKEN" -X PATCH "$API/businesses/$A_BID/orders/$A_ORDER/status" \
   -H 'Content-Type: application/json' -d '{"status":"completed"}'
 probe "kitchen cannot cancel an order"            403 -H "Authorization: Bearer $K_TOKEN" -X PATCH "$API/businesses/$A_BID/orders/$A_ORDER/status" \
   -H 'Content-Type: application/json' -d '{"status":"cancelled"}'
+
+A_LINE=$(curl -s "$API/businesses/$A_BID/orders?scope=open" -H "Authorization: Bearer $A_TOKEN" | json_field '[0]["rounds"][0]["items"][0]["id"]')
+A_ROUND=$(curl -s "$API/businesses/$A_BID/orders?scope=open" -H "Authorization: Bearer $A_TOKEN" | json_field '[0]["rounds"][0]["id"]')
+A_TID=$(curl -s "$API/businesses/$A_BID/tables" -H "Authorization: Bearer $A_TOKEN" | json_field '[0]["id"]')
+echo "Working an order that is not yours to work — every line must be refused:"
+till_probes () { # who, token, business id
+  local H=(-H "Authorization: Bearer $2" -H 'Content-Type: application/json') O="$API/businesses/$3/orders/$A_ORDER"
+  probe "$1 changes a price"        "${H[@]}" -X PATCH "$O/items/$A_LINE" -d '{"unitPrice":1}'
+  probe "$1 changes a quantity"     "${H[@]}" -X PATCH "$O/items/$A_LINE" -d '{"quantity":0.5}'
+  probe "$1 removes a dish"         "${H[@]}" -X POST "$O/items/$A_LINE/remove" -d '{"printKot":false}'
+  probe "$1 writes an order note"   "${H[@]}" -X PATCH "$O/note" -d '{"note":"x"}'
+  probe "$1 closes a table"         "${H[@]}" -X POST "$O/close" -d '{"mode":"cash"}'
+  probe "$1 reads what is owed"     "${H[@]}" "$O/bill/preview"
+  probe "$1 prints a KOT"           "${H[@]}" -X POST "$O/rounds/$A_ROUND/kot"
+  probe "$1 orders for a table"     "${H[@]}" -X POST "$API/businesses/$3/tables/$A_TID/orders" -d "{\"items\":[{\"itemId\":\"$A_ITEM\",\"quantity\":1}],\"printKot\":true}"
+}
+till_probes "tenant B, A's business," "$B_TOKEN" "$A_BID"
+till_probes "tenant B, own business," "$B_TOKEN" "$B_BID"
+till_probes "kitchen"                 "$K_TOKEN" "$A_BID"
+till_probes "table session"           "$S1"      "$A_BID"
 
 # One positive assertion, so this section cannot pass merely because the
 # kitchen's token is invalid — it has to be a real, working, narrow account.
@@ -243,6 +263,14 @@ if [ "${KITCHEN_OWN:0:1}" = "2" ]; then
   echo "  ok    kitchen reads its own board                     -> $KITCHEN_OWN"
 else
   echo "  BROKEN kitchen cannot read its own board              -> $KITCHEN_OWN"
+  FAILURES=$((FAILURES + 1))
+fi
+KITCHEN_86=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $K_TOKEN" -H 'Content-Type: application/json' \
+  -X PATCH "$API/businesses/$A_BID/items/$A_ITEM/availability" -d '{"isAvailable":true}')
+if [ "${KITCHEN_86:0:1}" = "2" ]; then
+  echo "  ok    kitchen switches a dish on or off               -> $KITCHEN_86"
+else
+  echo "  BROKEN kitchen cannot switch a dish on or off         -> $KITCHEN_86"
   FAILURES=$((FAILURES + 1))
 fi
 

@@ -44,7 +44,7 @@ test("an owner requests printed cards and only the platform admin sees it", asyn
   await page.getByLabel("From", { exact: true }).fill("1");
   await page.getByLabel("To", { exact: true }).fill("6");
   await page.getByRole("button", { name: "Create" }).click();
-  await expect(page.getByLabel(/Table name, currently 6/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Current order for table 6" })).toBeVisible();
 
   // ── The owner must not see any admin entry ───────────────────────────────
   await expect(page.getByRole("link", { name: "Card orders" })).toHaveCount(0);

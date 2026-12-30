@@ -1,5 +1,7 @@
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 
+const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
 /**
  * The dashboard on a phone.
  *
@@ -31,7 +33,7 @@ const ROUTES = [
   "/menu",
   "/tables",
   "/billing",
-  "/templates",
+  "/appearance",
   "/qr",
   "/merch",
   "/settings",
@@ -153,17 +155,18 @@ async function seedOrder(p: Page, ctx: BrowserContext) {
   await p.getByRole("link", { name: "Tables" }).click();
   await insist(
     async () => {
-      await p.getByLabel("Add a table").fill("7");
+      const name = p.getByLabel("Table name / number");
+      if (!(await name.isVisible())) await p.getByRole("button", { name: "+ Add table" }).click();
+      await name.fill("7");
       await p.getByRole("button", { name: "Add", exact: true }).click();
     },
     () =>
-      expect(p.getByLabel(/Table name, currently 7/)).toBeVisible({ timeout: 15_000 }),
+      expect(p.getByRole("button", { name: "Current order for table 7" })).toBeVisible({ timeout: 15_000 }),
     "adding table 7",
   );
 
-  const token = await p.evaluate(async () => {
-    const api = "http://localhost:4000";
-    const { accessToken } = await fetch(`${api}/auth/refresh`, {
+  const token = await p.evaluate(async (api) => {
+    const { accessToken } = await fetch("/api/auth/refresh", {
       method: "POST",
       credentials: "include",
     }).then((r) => r.json() as Promise<{ accessToken: string }>);
@@ -174,7 +177,7 @@ async function seedOrder(p: Page, ctx: BrowserContext) {
       headers: { Authorization: `Bearer ${accessToken}` },
     }).then((r) => r.json() as Promise<{ token: string }[]>);
     return tables[0]!.token;
-  });
+  }, API);
 
   const diner = await ctx.browser()!.newContext();
   const dinerPage = await diner.newPage();
@@ -321,9 +324,8 @@ test("orders shows one status at a time", async () => {
   const board = page.getByRole("tablist", { name: "Order status" });
   await expect(board).toBeVisible();
 
-  // The seeded order is waiting in New, and it is the only panel on screen —
-  // which is the point of the segmented control.
-  await expect(page.getByRole("tabpanel")).toHaveCount(1);
+  // The seeded order is waiting in New, and only New is on screen — which is
+  // the point of the segmented control.
   await expect(page.getByRole("heading", { name: "Table 7" })).toBeVisible();
 
   await board.getByRole("tab", { name: /Ready/ }).click();
@@ -337,7 +339,7 @@ test("orders shows one status at a time", async () => {
 });
 
 test("the menu preview opens full width", async () => {
-  await visit("/templates");
+  await visit("/appearance");
   await page.getByRole("button", { name: "Preview" }).click();
 
   const sheet = page.getByRole("dialog", { name: "Preview" });

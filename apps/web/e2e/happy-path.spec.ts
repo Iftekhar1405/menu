@@ -74,8 +74,8 @@ test("owner signs up, builds a menu, and a diner can read it", async ({ page }) 
   await page.screenshot({ path: `${SHOTS}/03-builder.png`, fullPage: true });
 
   // ── Pick a design ────────────────────────────────────────────────────────
-  await page.getByRole("link", { name: "Appearance" }).click();
-  await expect(page.getByRole("heading", { name: "Appearance" })).toBeVisible();
+  await page.getByRole("link", { name: "Menu design" }).click();
+  await expect(page.getByRole("heading", { name: "Menu design" })).toBeVisible();
   await page.getByRole("button", { name: /Compact/ }).click();
   await page.getByRole("button", { name: "Terracotta" }).click();
 
@@ -134,7 +134,7 @@ test("owner signs up, builds a menu, and a diner can read it", async ({ page }) 
   await expect(diner.getByText("₹60", { exact: false }).first()).toBeVisible();
   await expect(diner.getByText("₹95", { exact: false }).first()).toBeVisible();
   await expect(
-    diner.getByText("supermenu.irad.solutions", { exact: true }).first(),
+    diner.getByRole("link", { name: "Menu by SuperMenu" }),
   ).toBeVisible();
   await diner.screenshot({ path: `${SHOTS}/07-public-menu.png`, fullPage: true });
 

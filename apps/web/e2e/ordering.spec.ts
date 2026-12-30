@@ -1,5 +1,7 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
+const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
 /**
  * Phase 2: a diner scans their table's card and orders from it.
  *
@@ -51,15 +53,20 @@ test.afterEach(async () => {
  * Adds one table from the Tables page, which must already be open.
  *
  * The form is behind "+ Add table" rather than on the page, so every caller
- * needs the same two steps. The confirmation is the per-table select
- * checkbox: on a table's card the name is plain text, and the checkbox is the
- * only node that carries it in an accessible name.
+ * needs the same steps. Once there is a table at all, that button is under
+ * "Manage tables & QR".
  */
 async function addTable(page: Page, label: string) {
-  await page.getByRole("button", { name: "+ Add table" }).click();
+  const add = page.getByRole("button", { name: "+ Add table" });
+  const manage = page.getByRole("button", { name: "Manage tables & QR" });
+  await expect(add.or(manage)).toBeVisible();
+  if (await manage.isVisible()) await manage.click();
+  await add.click();
   await page.getByLabel("Table name / number").fill(label);
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByLabel(`Select ${label}`)).toBeAttached();
+  const done = page.getByRole("button", { name: "Done", exact: true });
+  if (await done.isVisible()) await done.click();
+  await expect(page.getByRole("button", { name: `Current order for table ${label}`, exact: true })).toBeVisible();
 }
 
 test("a diner orders from a table and staff work it through", async ({ page, context }) => {
@@ -239,8 +246,7 @@ async function getTableToken(page: Page): Promise<string> {
 }
 
 async function getTableTokens(page: Page): Promise<string[]> {
-  return page.evaluate(async () => {
-    const api = "http://localhost:4000";
+  return page.evaluate(async (api) => {
     // Through the web app's own /api/auth proxy, not straight at the API.
     // The refresh cookie is deliberately scoped to Path=/api/auth on this
     // origin so Safari treats it as first-party, which means a direct call to
@@ -260,7 +266,7 @@ async function getTableTokens(page: Page): Promise<string[]> {
     }).then((r) => r.json() as Promise<{ token: string }[]>);
 
     return tables.map((t) => t.token);
-  });
+  }, API);
 }
 
 test("the ordering page uses the layout the owner chose", async ({ page, browser }) => {
@@ -413,8 +419,7 @@ test("kitchen staff cook an accepted round to Ready, never see Served or money",
 
 /** Creates a kitchen login through the owner API, returning the issued PIN. */
 async function createKitchenLogin(page: Page, identifier: string): Promise<string> {
-  return page.evaluate(async (phone) => {
-    const api = "http://localhost:4000";
+  return page.evaluate(async ([phone, api]) => {
     // Same reason as getTableTokens: the refresh cookie only reaches the
     // same-origin /api/auth proxy, never the API's own /auth path.
     const refresh = await fetch("/api/auth/refresh", {
@@ -434,7 +439,7 @@ async function createKitchenLogin(page: Page, identifier: string): Promise<strin
     }).then((r) => r.json() as Promise<{ pin: string }>);
 
     return res.pin;
-  }, identifier);
+  }, [identifier, API] as const);
 }
 
 /**

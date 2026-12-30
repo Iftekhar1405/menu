@@ -2,6 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { strFromU8, unzipSync } from "fflate";
 
+const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
 /**
  * Sales records: served → paid with a mode → on the Sales register → in the
  * export → in Insights. And the money rule that payment introduces: once a
@@ -19,8 +21,7 @@ async function typePin(page: Page, label: string, digits: string) {
 }
 
 async function getTableToken(page: Page): Promise<string> {
-  return page.evaluate(async () => {
-    const api = "http://localhost:4000";
+  return page.evaluate(async (api) => {
     // Same-origin auth proxy: the refresh cookie lives on the web origin.
     const refresh = await fetch("/api/auth/refresh", { method: "POST", credentials: "include" });
     const { accessToken } = (await refresh.json()) as { accessToken: string };
@@ -30,7 +31,7 @@ async function getTableToken(page: Page): Promise<string> {
       (r) => r.json() as Promise<{ token: string }[]>,
     );
     return tables[0]!.token;
-  });
+  }, API);
 }
 
 test("served → paid by UPI → Sales → export → Insights", async ({ page, context }) => {
@@ -82,13 +83,13 @@ test("served → paid by UPI → Sales → export → Insights", async ({ page, 
   await page.getByRole("button", { name: "Ready" }).click();
   await page.getByRole("button", { name: "Served" }).click();
 
-  const collect = page.locator("#segpanel-collect");
+  const collect = page.locator("section", { has: page.getByRole("heading", { name: "To collect" }) });
   await expect(collect.getByText("Table E2E 1")).toBeVisible({ timeout: 15_000 });
   // ₹100 + 5% service charge.
   await expect(collect.getByText("₹105")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/30-to-collect.png`, fullPage: true });
 
-  await collect.getByRole("button", { name: "Paid", exact: true }).click();
+  await collect.getByRole("button", { name: "Record payment" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "UPI", exact: true }).click();
   // Nothing open and nothing to collect: the board collapses to its empty
   // line, and the order is in today's history marked UPI.

@@ -1,5 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
+const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
 /**
  * Phase 3: staff close an order, the diner gets a bill and is asked how it went.
  *
@@ -19,9 +21,8 @@ async function typePin(page: Page, label: string, digits: string) {
 }
 
 async function tableToken(page: Page): Promise<string> {
-  return page.evaluate(async () => {
-    const api = "http://localhost:4000";
-    const { accessToken } = await fetch(`${api}/auth/refresh`, {
+  return page.evaluate(async (api) => {
+    const { accessToken } = await fetch("/api/auth/refresh", {
       method: "POST",
       credentials: "include",
     }).then((r) => r.json() as Promise<{ accessToken: string }>);
@@ -35,7 +36,7 @@ async function tableToken(page: Page): Promise<string> {
     }).then((r) => r.json() as Promise<{ token: string }[]>);
 
     return tables[0]!.token;
-  });
+  }, API);
 }
 
 test("a diner is billed, can decline the service charge, and can rate the meal", async ({
@@ -83,9 +84,10 @@ test("a diner is billed, can decline the service charge, and can rate the meal",
   await expect(page.getByText("Saved.")).toBeVisible();
 
   await page.getByRole("link", { name: "Tables" }).click();
-  await page.getByLabel("Add a table").fill("3");
+  await page.getByRole("button", { name: "+ Add table" }).click();
+  await page.getByLabel("Table name / number").fill("3");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByLabel(/Table name, currently 3/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Current order for table 3" })).toBeVisible();
 
   // ── Diner orders ─────────────────────────────────────────────────────────
   const diner = await (await browser.newContext()).newPage();
@@ -101,6 +103,7 @@ test("a diner is billed, can decline the service charge, and can rate the meal",
   // ── Staff serve it, which bills it ───────────────────────────────────────
   await page.getByRole("link", { name: "Orders" }).click();
   await expect(page.getByRole("heading", { name: "Table 3" })).toBeVisible();
+  await page.getByRole("button", { name: "Accept" }).click();
   await page.getByRole("button", { name: "Start" }).click();
   await page.getByRole("button", { name: "Ready" }).click();
   await page.getByRole("button", { name: "Served" }).click();
@@ -163,7 +166,7 @@ test("a diner is billed, can decline the service charge, and can rate the meal",
   await expect(page.getByRole("button", { name: /Earlier today/ })).toBeVisible();
   await page.getByRole("button", { name: /Earlier today/ }).click();
 
-  const served = page.getByRole("listitem").filter({ hasText: "Table 3" });
+  const served = page.getByRole("listitem").filter({ hasText: "Table 3" }).filter({ hasNotText: "Record payment" });
   await expect(served).toBeVisible();
 
   for (const doc of ["Bill", "Receipt"] as const) {
