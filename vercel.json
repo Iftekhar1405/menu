@@ -4,7 +4,7 @@
   "installCommand": "pnpm install --frozen-lockfile --filter=@menu/api...",
   "buildCommand": "pnpm --filter @menu/shared build && pnpm --filter @menu/api exec prisma generate && pnpm --filter @menu/api build",
   "outputDirectory": "public",
-  "regions": ["syd1"],
+  "regions": ["bom1"],
   "functions": {
     "api/index.ts": {
       "maxDuration": 30,

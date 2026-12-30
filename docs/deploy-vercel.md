@@ -251,15 +251,19 @@ Map the Supabase region you noted in step 1:
 | `eu-central-1` (Frankfurt) | `fra1` |
 | `us-east-1` (N. Virginia) | `iad1` |
 
-The committed value is `syd1`, because the Supabase project currently sits in
-`ap-southeast-2`. You can read the region straight off the pooler hostname —
-`aws-0-<region>.pooler.supabase.com` — without opening the dashboard.
+The committed value is `bom1`, because the Supabase project sits in
+`ap-south-1`. You can read the region straight off the pooler hostname —
+`aws-<n>-<region>.pooler.supabase.com` — without opening the dashboard.
 
-That pairing is internally consistent but probably not what you want long term:
-a diner in India scanning a QR code is served from Sydney. Moving the database
-to `ap-south-1` means creating a new Supabase project and migrating into it,
-which is far cheaper now than after real orders exist. If you do move it,
-change this to `bom1` in the same commit.
+It was `syd1`/`ap-southeast-2` until 2026-12-31. Both halves were in Sydney, so
+they were colocated with each other and roughly 150ms from every diner and
+every restaurant. Five sequential round trips measured from India took 3,305ms
+against Sydney and 726ms against Mumbai.
+
+If you ever move the database again, change this in the **same deploy** as the
+connection strings. Functions in one region and Postgres in another is worse
+than either pairing: a single request makes four or more round trips, so the
+separation is paid four times over.
 
 On the Hobby plan only one region may be listed; listing several requires Pro.
 
