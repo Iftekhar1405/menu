@@ -71,7 +71,8 @@ Two more things the database enforces rather than the application:
   application-level check loses that race and produces two bills.
 - **Prices are read from the menu inside the transaction that writes the
   order.** The client sends item ids and quantities only. A client that could
-  name its own prices could order a biryani for one rupee.
+  name its own prices could order a biryani for one rupee. Only the owner can
+  change a price afterwards, on the order itself, and the change is logged.
 
 ## Bills
 

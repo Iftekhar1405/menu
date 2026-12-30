@@ -1,22 +1,28 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   type SheetOrientation,
   type SheetPaper,
   type SheetSize,
   type SheetStyle,
+  formatMoney,
   planSheet,
 } from "@menu/shared";
 import { ApiError, api, downloadFile } from "@/lib/api-client";
 import { useSession } from "@/components/session";
 import { useConfirm } from "@/components/confirm";
+import { ServedToday } from "@/components/order/served-today";
 import { TakeOrder } from "@/components/order/take-order";
+import { useOrderDesk } from "@/components/order/use-order-desk";
+import { ProblemsStrip } from "@/components/printing/problems-strip";
 import { TableOrder } from "@/components/tables/table-order";
 import { useTableOrders } from "@/components/tables/use-table-orders";
 import { statusLabel } from "@/lib/board-actions";
-import { tableStatus, type TableStatus } from "@/lib/table-status";
+import { useBill } from "@/lib/printing/use-bill";
+import { usePrintProblems } from "@/lib/printing/use-print-problems";
+import { orderAmount, tableStatus, type TableStatus } from "@/lib/table-status";
+import type { Order, OrderRound } from "@/lib/types";
 import { Banner, Button, Empty, Field, Input, Select, cx } from "@/components/ui";
 
 interface TableRow {
@@ -88,7 +94,19 @@ export default function TablesPage() {
   const [ordering, setOrdering] = useState<TableRow | null>(null);
   const [placed, setPlaced] = useState<string | null>(null);
   const [viewing, setViewing] = useState<TableRow | null>(null);
+  /** Adding, renaming, pausing and QR cards. Out of the way during service. */
+  const [managing, setManaging] = useState(false);
   const live = useTableOrders(current?.id);
+  const paper = usePrintProblems(current?.id);
+  const bill = useBill(current?.id);
+  const desk = useOrderDesk({
+    business: current,
+    fresh: live.fresh,
+    apply: live.apply,
+    reload: live.reload,
+    bill,
+    onFinished: () => setViewing(null),
+  });
 
   const plan = useMemo(() => {
     if (selected.length === 0) return null;
@@ -105,6 +123,34 @@ export default function TablesPage() {
   useEffect(() => { void load(); }, [load]);
 
   if (!current) return null;
+
+  function takeOrder(table: TableRow) {
+    setPlaced(null);
+    setViewing(null);
+    setOrdering(table);
+  }
+
+  /** A table with an order shows it. An empty one is there to be ordered for. */
+  function open(table: TableRow, orders: Order[]) {
+    if (live.orders && orders.length === 0 && table.isActive) takeOrder(table);
+    else setViewing(table);
+  }
+
+  async function reprint(order: Order, round: OrderRound) {
+    const ok = await confirm({
+      title: `Print KOT ${round.kotNumber} again?`,
+      body: `Table ${order.table.label}. The copy is marked as a reprint.`,
+      confirmLabel: "Print again",
+      tone: "normal",
+    });
+    if (ok) await paper.printAgain({ roundId: round.id }).catch(() => undefined);
+  }
+
+  function manage(on: boolean) {
+    setManaging(on);
+    setSelected([]);
+    setShowAdd(false);
+  }
 
   async function addOne(e: React.FormEvent) {
     e.preventDefault();
@@ -221,7 +267,7 @@ export default function TablesPage() {
   const someSelected = selected.length > 0 && selected.length < tables.length;
 
   return (
-    <div className="mx-auto max-w-5xl px-5 py-8 sm:px-6 sm:py-10 lg:px-10 lg:py-12">
+    <div className="mx-auto max-w-6xl px-5 py-8 sm:px-6 sm:py-10 lg:px-10 lg:py-12">
       {/* Header */}
       <header className="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -229,16 +275,27 @@ export default function TablesPage() {
             Tables
           </h1>
           <p className="mt-1 text-[14px] text-muted">
-            See what each table is doing, take an order, or print its QR code. Select tables to batch-print.
+            {managing
+              ? "Add, pause or delete tables, and print their QR cards."
+              : "Tap a table to take an order, change it, or close it."}
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="primary" onClick={() => { setShowAdd(true); setShowRange(false); }}>
-            + Add table
-          </Button>
-          <Button onClick={() => { setShowAdd(true); setShowRange(true); }}>
-            + Add several
-          </Button>
+          {(managing || (!loading && tables.length === 0)) && (
+            <>
+              <Button variant="primary" onClick={() => { setShowAdd(true); setShowRange(false); }}>
+                + Add table
+              </Button>
+              <Button onClick={() => { setShowAdd(true); setShowRange(true); }}>
+                + Add several
+              </Button>
+            </>
+          )}
+          {tables.length > 0 && (
+            <Button aria-pressed={managing} onClick={() => manage(!managing)}>
+              {managing ? "Done" : "Manage tables & QR"}
+            </Button>
+          )}
         </div>
       </header>
 
@@ -247,13 +304,12 @@ export default function TablesPage() {
       <div role="status">
         {placed && (
           <p className="mb-6 rounded-2xl border border-line bg-surface px-4 py-3 text-[14px] text-ink">
-            {placed}{" "}
-            <Link href="/orders" className="font-medium underline underline-offset-2">
-              See orders
-            </Link>
+            {placed}
           </p>
         )}
       </div>
+
+      <ProblemsStrip problems={paper.problems} onPrintAgain={paper.printAgain} onDismiss={paper.dismiss} />
 
       {/* Add form */}
       {showAdd && (
@@ -337,7 +393,7 @@ export default function TablesPage() {
       )}
 
       {/* Toolbar: select all + batch print */}
-      {tables.length > 0 && (
+      {managing && tables.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <label className="-my-2 flex min-h-[44px] cursor-pointer items-center gap-2 py-2 text-[13.5px] text-muted select-none">
             <input
@@ -411,6 +467,66 @@ export default function TablesPage() {
           title="No tables yet"
           body="Add one table to try it, or add a range if you already know how many you have."
         />
+      ) : !managing ? (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+          {tables.map((table) => {
+            const orders = live.orders?.get(table.id) ?? [];
+            // Not called free until the orders have been read once.
+            const status = live.orders || !table.isActive ? tableStatus(table.isActive, orders) : null;
+            const look = STATUS_LOOK[status ?? "free"];
+            const order = orders[0];
+            return (
+              <div key={table.id} className={cx("flex flex-col rounded-2xl border-2", look.card)}>
+                <button
+                  type="button"
+                  aria-label={`Current order for table ${table.label}`}
+                  onClick={() => open(table, orders)}
+                  className="spring flex min-h-[92px] w-full flex-1 flex-col items-start rounded-2xl p-3 text-left hover:bg-[rgba(0,0,0,0.04)] dark:hover:bg-[rgba(255,255,255,0.05)]"
+                >
+                  <span className="block w-full truncate text-[18px] font-semibold leading-tight">{table.label}</span>
+                  <span className="mt-1 flex min-h-4 items-center gap-1.5 text-[12px] font-semibold leading-tight">
+                    {status && (
+                      <>
+                        <span className={cx("size-2 shrink-0 rounded-full", look.dot)} />
+                        {order && status !== "new" ? statusLabel(order.status) : look.label}
+                      </>
+                    )}
+                  </span>
+                  {!table.isActive && status !== "paused" && <span className="mt-0.5 block text-[11px]">Paused</span>}
+                  {order && (
+                    <span className="tnum mt-auto flex w-full items-baseline justify-between gap-2 pt-2 text-[15px] font-semibold">
+                      {formatMoney(orderAmount(order), current.currency)}
+                      {orders.length > 1 && <span className="text-[11.5px]">{orders.length} orders</span>}
+                    </span>
+                  )}
+                </button>
+                <div className="flex gap-1.5 px-2 pb-2">
+                  {table.isActive && (
+                    <button
+                      type="button"
+                      aria-label={`Add order for table ${table.label}`}
+                      onClick={() => takeOrder(table)}
+                      className="spring h-10 min-w-0 flex-1 rounded-lg bg-[var(--accent-soft)] text-[13px] font-semibold text-[var(--accent-strong)] hover:bg-[var(--accent-mid)]"
+                    >
+                      + Add
+                    </button>
+                  )}
+                  {order && (
+                    <button
+                      type="button"
+                      aria-label={`Close table ${table.label}`}
+                      disabled={desk.busy !== null && desk.busy.startsWith(order.id)}
+                      onClick={() => void desk.closeTable(order)}
+                      className="spring h-10 min-w-0 flex-1 rounded-lg border border-current text-[13px] font-semibold hover:bg-[rgba(0,0,0,0.06)] disabled:opacity-45 dark:hover:bg-[rgba(255,255,255,0.08)]"
+                    >
+                      Close
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-3">
           {tables.map((table) => {
@@ -430,32 +546,15 @@ export default function TablesPage() {
                 )}
                 onClick={() => toggleSelected(table.id)}
               >
-                {/* Select checkbox */}
-                <label
-                  className="absolute top-2 left-2 opacity-0 group-hover:opacity-100 transition-opacity"
-                  onClick={(e) => e.stopPropagation()}
-                >
+                <label className="absolute left-2 top-2" onClick={(e) => e.stopPropagation()}>
                   <input
                     type="checkbox"
-                    className="size-3.5 accent-[var(--accent)]"
+                    className="size-4 accent-[var(--accent)]"
                     checked={isSelected}
                     onChange={() => toggleSelected(table.id)}
                     aria-label={`Select ${table.label}`}
                   />
                 </label>
-
-                <button
-                  type="button"
-                  aria-label={`Current order for table ${table.label}`}
-                  title="Current order"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setViewing(table);
-                  }}
-                  className="spring absolute right-0.5 top-0.5 flex size-9 items-center justify-center rounded-full hover:bg-[rgba(0,0,0,0.08)] dark:hover:bg-[rgba(255,255,255,0.1)]"
-                >
-                  <InfoIcon />
-                </button>
 
                 {/* Table name */}
                 <span className="mt-6 block text-[15px] font-semibold leading-tight truncate">
@@ -471,21 +570,6 @@ export default function TablesPage() {
                 </span>
                 {!table.isActive && status !== "paused" && (
                   <span className="mt-0.5 block text-[11px]">Paused</span>
-                )}
-
-                {table.isActive && (
-                  <button
-                    type="button"
-                    aria-label={`Add order for table ${table.label}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPlaced(null);
-                      setOrdering(table);
-                    }}
-                    className="spring mt-2 h-9 w-full rounded-lg bg-[var(--accent-soft)] text-[12.5px] font-semibold text-[var(--accent-strong)] hover:bg-[var(--accent-mid)]"
-                  >
-                    + Add order
-                  </button>
                 )}
 
                 {/* Actions row */}
@@ -522,17 +606,29 @@ export default function TablesPage() {
         </div>
       )}
 
+      {!managing && live.finished.length > 0 && (
+        <ServedToday
+          orders={live.finished}
+          bill={bill}
+          businessId={current.id}
+          currency={current.currency}
+          showMoney
+        />
+      )}
+
       {viewing && (
         <TableOrder
+          businessId={current.id}
+          desk={desk}
+          machines={paper.machines}
+          problems={paper.problems}
+          onReprint={(order, round) => void reprint(order, round)}
           table={viewing}
           orders={live.orders && (live.orders.get(viewing.id) ?? [])}
           currency={current.currency}
-          onAdd={() => {
-            setViewing(null);
-            setPlaced(null);
-            setOrdering(viewing);
-          }}
-          onClose={() => setViewing(null)}
+          onAdd={() => takeOrder(viewing)}
+          // Escape reaches every sheet that is up; only the top one should go.
+          onClose={() => { if (!desk.closing) setViewing(null); }}
         />
       )}
 
@@ -548,16 +644,9 @@ export default function TablesPage() {
           }}
         />
       )}
-    </div>
-  );
-}
 
-function InfoIcon() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v5M12 7.5v.01" />
-    </svg>
+      {desk.dialogs}
+    </div>
   );
 }
 

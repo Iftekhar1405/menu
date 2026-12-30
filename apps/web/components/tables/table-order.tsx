@@ -1,119 +1,251 @@
 "use client";
 
-import Link from "next/link";
-import { formatMoney } from "@menu/shared";
-import { statusLabel } from "@/lib/board-actions";
+import { useEffect, useState } from "react";
+import { canRoleSetStatus, formatMoney, type PrintProblem } from "@menu/shared";
+import { api } from "@/lib/api-client";
+import { nextActionFor, statusLabel } from "@/lib/board-actions";
+import { buildTimeline, type OrderEvent } from "@/lib/order-timeline";
+import { problemForRound } from "@/lib/printing/problems";
 import { orderAmount } from "@/lib/table-status";
 import type { Order } from "@/lib/types";
-import { Button, Sheet, SheetGrabber, cx } from "@/components/ui";
+import { InlineNote } from "@/components/order/inline-field";
+import { KotAction } from "@/components/order/kot-action";
+import { OrderLines } from "@/components/order/order-lines";
+import { OrderTimeline } from "@/components/order/timeline";
+import type { OrderDesk } from "@/components/order/use-order-desk";
+import { Button, Sheet, SheetGrabber } from "@/components/ui";
 
-/** What a table has ordered and how far along it is. Read-only; the board does the moving. */
+/** A table's order, and everything there is to do to it. */
 export function TableOrder({
+  businessId,
   table,
   orders,
   currency,
+  desk,
+  machines,
+  problems,
+  onReprint,
   onAdd,
   onClose,
 }: {
+  businessId: string;
   table: { label: string; isActive: boolean };
   /** Null while nobody has answered yet. */
   orders: Order[] | null;
   currency: string;
+  desk: OrderDesk;
+  /** How many printer PCs there are. With none, nothing is said about KOTs. */
+  machines: number;
+  problems: PrintProblem[];
+  onReprint: (order: Order, round: Order["rounds"][number]) => void;
   onAdd: () => void;
   onClose: () => void;
 }) {
   return (
-    <Sheet label={`Current order for table ${table.label}`} onClose={onClose}>
+    <Sheet label={`Current order for table ${table.label}`} onClose={onClose} className="sm:max-w-[600px]">
       <SheetGrabber />
-      <header className="flex items-center justify-between gap-3 border-b border-line px-5 pb-4 pt-3 sm:pt-5">
-        <h2 className="min-w-0 truncate font-display text-[17px] font-semibold text-ink">Table {table.label}</h2>
-        <Button size="sm" variant="ghost" onClick={onClose}>
-          Close
-        </Button>
+      <header className="flex items-center justify-between gap-3 border-b border-line px-5 pb-3 pt-3 sm:pt-4">
+        <h2 className="min-w-0 truncate font-display text-[18px] font-semibold text-ink">Table {table.label}</h2>
+        <span className="flex gap-2">
+          {table.isActive && (
+            <Button size="sm" onClick={onAdd}>
+              + Add order
+            </Button>
+          )}
+          {/* A cross, not the word: here "Close" is what you do to a table. */}
+          <Button size="sm" variant="ghost" aria-label="Close" onClick={onClose}>
+            ✕
+          </Button>
+        </span>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {orders === null ? (
-          <p className="text-[14px] text-faint">Loading…</p>
+          <p className="px-5 py-4 text-[14px] text-faint">Loading…</p>
         ) : orders.length === 0 ? (
-          <p className="py-6 text-center text-[14px] text-muted">
+          <p className="px-5 py-10 text-center text-[14px] text-muted">
             {table.isActive ? "No order at this table right now." : "This table is paused and has no order."}
           </p>
         ) : (
-          orders.map((order) => <OrderDetails key={order.id} order={order} currency={currency} />)
+          orders.map((order) => (
+            <OrderDetails
+              key={order.id}
+              businessId={businessId}
+              order={order}
+              currency={currency}
+              desk={desk}
+              machines={machines}
+              problems={problems}
+              onReprint={onReprint}
+            />
+          ))
         )}
       </div>
-
-      <footer className="flex items-center justify-end gap-3 border-t border-line px-5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-3">
-        {orders !== null && orders.length > 0 && (
-          <Link
-            href="/orders"
-            className="mr-auto flex min-h-[44px] items-center text-[14px] font-medium text-ink underline underline-offset-2"
-          >
-            Open in Orders
-          </Link>
-        )}
-        {table.isActive && (
-          <Button variant="primary" onClick={onAdd}>
-            + Add order
-          </Button>
-        )}
-      </footer>
     </Sheet>
   );
 }
 
-function OrderDetails({ order, currency }: { order: Order; currency: string }) {
-  const rounds = [...order.rounds].sort((a, b) => a.seq - b.seq);
+function OrderDetails({
+  businessId,
+  order,
+  currency,
+  desk,
+  machines,
+  problems,
+  onReprint,
+}: {
+  businessId: string;
+  order: Order;
+  currency: string;
+  desk: OrderDesk;
+  machines: number;
+  problems: PrintProblem[];
+  onReprint: (order: Order, round: Order["rounds"][number]) => void;
+}) {
+  // An emptied round of a served order has nothing left to say.
+  const rounds = [...order.rounds].filter((r) => r.items.length > 0).sort((a, b) => a.seq - b.seq);
+  const working = desk.busy !== null && desk.busy.startsWith(order.id);
+  const served = order.status === "completed";
+
   return (
-    <section className="mb-6 last:mb-0">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[15px] font-semibold text-ink">Order #{order.dailyNumber}</h3>
-        <span className="text-[13px] text-muted">
-          {order.status === "completed" ? "Served, not paid" : `Since ${clock(order.placedAt)}`}
-        </span>
-      </div>
+    <section aria-label={`Order #${order.dailyNumber}`} className="border-b-4 border-line last:border-b-0">
+      <div className="px-5 pt-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 className="text-[15px] font-semibold text-ink">Order #{order.dailyNumber}</h3>
+          <span className="text-[13px] text-muted">
+            {served ? "Served, not paid" : `Since ${clock(order.placedAt)}`}
+          </span>
+        </div>
+        <InlineNote
+          label="order note"
+          placeholder="+ Note for the whole order"
+          note={order.note ?? null}
+          onSave={(note) => void desk.setNote(order, note)}
+        />
 
-      {rounds.map((round) => {
-        const cancelled = round.status === "cancelled";
-        return (
-          <div key={round.id} className="mt-3 rounded-xl border border-line px-3.5 py-3">
-            <div className="flex items-center justify-between gap-3 text-[12.5px]">
-              <span className="tnum text-muted">
-                Round {round.seq} · {clock(round.placedAt)}
-              </span>
-              <span className="font-semibold text-ink">{statusLabel(round.status)}</span>
+        {rounds.map((round) => {
+          const cancelled = round.status === "cancelled";
+          const action = nextActionFor("owner", round.status);
+          return (
+            <div key={round.id} className="mt-2 rounded-xl border border-line px-3.5 pb-2 pt-2.5">
+              <div className="flex min-h-9 items-center justify-between gap-3 text-[12.5px]">
+                <span className="tnum text-muted">
+                  Round {round.seq} · {clock(round.placedAt)}
+                </span>
+                <span className="flex items-center gap-2.5">
+                  <span className="font-semibold text-ink">{statusLabel(round.status)}</span>
+                  {action && (
+                    <Button
+                      size="sm"
+                      loading={desk.busy === `${order.id}:${round.id}`}
+                      disabled={working}
+                      onClick={() => void desk.moveRound(order, round, action.status)}
+                    >
+                      {action.label}
+                    </Button>
+                  )}
+                </span>
+              </div>
+              <OrderLines
+                order={order}
+                items={round.items}
+                currency={currency}
+                desk={cancelled ? null : desk}
+                struck={cancelled}
+              />
+              {machines > 0 && (
+                <KotAction
+                  round={round}
+                  problem={problemForRound(problems, round.id)}
+                  busy={desk.busy === `${order.id}:${round.id}:kot`}
+                  onPrint={() => void desk.printKot(order, round)}
+                  onReprint={() => onReprint(order, round)}
+                />
+              )}
             </div>
-            <ul className="mt-2 space-y-1.5">
-              {round.items.map((item) => (
-                <li
-                  key={item.id}
-                  className={cx(
-                    "flex justify-between gap-3 text-[14.5px]",
-                    cancelled ? "text-muted line-through" : "text-ink",
-                  )}
-                >
-                  <span className="min-w-0">
-                    <span className="tnum font-semibold">{item.quantity} ×</span> {item.nameSnapshot}
-                    {item.variantSnapshot && <span className="text-muted"> · {item.variantSnapshot}</span>}
-                  </span>
-                  {item.unitPrice !== undefined && (
-                    <span className="tnum shrink-0 text-muted">
-                      {formatMoney(String(Number(item.unitPrice) * item.quantity), currency)}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
-
-      <div className="mt-3 flex justify-between text-[15px] font-semibold text-ink">
-        <span>{order.status === "completed" ? "To pay" : "Total so far"}</span>
-        <span className="tnum">{formatMoney(orderAmount(order), currency)}</span>
+          );
+        })}
+        <Timeline businessId={businessId} order={order} />
       </div>
+
+      <footer className="sticky bottom-0 mt-2 border-t border-line bg-surface px-5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3">
+        <div className="mb-2.5 flex items-baseline justify-between text-ink">
+          <span className="text-[14px]">{served ? "To pay" : "Total so far"}</span>
+          <span className="tnum text-[20px] font-semibold">{formatMoney(orderAmount(order), currency)}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {canRoleSetStatus("owner", order.status, "cancelled") && (
+            <Button variant="danger" disabled={working} onClick={() => void desk.cancelOrder(order)}>
+              Cancel order
+            </Button>
+          )}
+          <Button
+            loading={desk.busy === `${order.id}:bill`}
+            disabled={working}
+            onClick={() => void desk.printBill(order)}
+          >
+            Bill
+          </Button>
+          <Button
+            variant="ghost"
+            title="Download the bill"
+            loading={desk.busy === `${order.id}:pdf`}
+            disabled={working}
+            onClick={() => void desk.billPdf(order)}
+          >
+            PDF
+          </Button>
+          <Button
+            variant="primary"
+            className="min-w-[8.5rem] flex-1"
+            disabled={working}
+            onClick={() => void desk.closeTable(order)}
+          >
+            Close table
+          </Button>
+        </div>
+      </footer>
     </section>
+  );
+}
+
+function Timeline({ businessId, order }: { businessId: string; order: Order }) {
+  const [open, setOpen] = useState(false);
+  const [events, setEvents] = useState<OrderEvent[] | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void api
+      .get<OrderEvent[]>(`/businesses/${businessId}/orders/${order.id}/events`)
+      .then((rows) => live && setEvents(rows))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [open, businessId, order]);
+
+  return (
+    <div className="mt-1">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="min-h-10 text-[13px] text-muted underline-offset-2 hover:underline"
+      >
+        {open ? "Hide history" : "Show history"}
+      </button>
+      {open &&
+        (events === null ? (
+          <p className="pb-2 text-[12.5px] text-faint">Loading…</p>
+        ) : (
+          <OrderTimeline
+            steps={buildTimeline(events, { status: order.status, showUpcoming: false })}
+            tone="staff"
+            showGaps
+          />
+        ))}
+    </div>
   );
 }
 

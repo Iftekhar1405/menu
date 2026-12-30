@@ -1,11 +1,28 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { formatMoney, type PublicMenu } from "@menu/shared";
+import {
+  MAX_QUANTITY,
+  formatMoney,
+  lineAmount,
+  parseQuantity,
+  roundQuantity,
+  sumQuantity,
+  type PublicMenu,
+} from "@menu/shared";
 import { ApiError, api } from "@/lib/api-client";
 import { choicesIn, type Choice } from "@/lib/take-order";
+import { usePrintPref } from "@/lib/print-pref";
 import { useConfirm } from "@/components/confirm";
+import { InlineField, InlineNote } from "@/components/order/inline-field";
+import { PrintTick } from "@/components/print-tick";
 import { Banner, Button, Input, Sheet, SheetGrabber } from "@/components/ui";
+
+interface CartLine {
+  choice: Choice;
+  quantity: number;
+  note: string | null;
+}
 
 /** An order taken by mouth, typed in against a table by the owner. */
 export function TakeOrder({
@@ -22,7 +39,11 @@ export function TakeOrder({
   const confirm = useConfirm();
   const [menu, setMenu] = useState<PublicMenu | null>(null);
   const [query, setQuery] = useState("");
-  const [cart, setCart] = useState<Map<string, { choice: Choice; quantity: number }>>(new Map());
+  const [cart, setCart] = useState<Map<string, CartLine>>(new Map());
+  const [note, setNote] = useState<string | null>(null);
+  const [printKot, setPrintKot] = usePrintPref("order-kot");
+  // On a phone, opening the keyboard would hide the menu it is there to search.
+  const [typing] = useState(() => window.matchMedia("(pointer: fine)").matches);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,17 +61,28 @@ export function TakeOrder({
 
   const groups = useMemo(() => (menu ? choicesIn(menu, query) : []), [menu, query]);
   const lines = [...cart.values()];
-  const count = lines.reduce((n, l) => n + l.quantity, 0);
-  const total = lines.reduce((sum, l) => sum + Number(l.choice.price) * l.quantity, 0);
+  const count = sumQuantity(lines);
+  const total = lines.reduce((sum, l) => sum + lineAmount(l.choice.price, l.quantity), 0);
 
-  function change(choice: Choice, by: number) {
+  function put(choice: Choice, to: (line: CartLine) => Partial<CartLine>) {
     setCart((prev) => {
       const next = new Map(prev);
-      const quantity = Math.min((prev.get(choice.key)?.quantity ?? 0) + by, 99);
-      if (quantity > 0) next.set(choice.key, { choice, quantity });
+      const line = prev.get(choice.key) ?? { choice, quantity: 0, note: null };
+      const changed = { ...line, ...to(line) };
+      if (changed.quantity > 0) next.set(choice.key, changed);
       else next.delete(choice.key);
       return next;
     });
+  }
+  const change = (choice: Choice, by: number) =>
+    put(choice, (l) => ({ quantity: Math.min(roundQuantity(l.quantity + by), MAX_QUANTITY) }));
+
+  /** Type a few letters, press Enter, type the next: no reaching for the mouse. */
+  function addFirst() {
+    const first = groups[0]?.choices[0];
+    if (!query.trim() || !first) return;
+    change(first, 1);
+    setQuery("");
   }
 
   async function close() {
@@ -79,7 +111,10 @@ export function TakeOrder({
             itemId: l.choice.itemId,
             variantId: l.choice.variantId,
             quantity: l.quantity,
+            note: l.note,
           })),
+          note,
+          printKot,
         }),
       );
     } catch (err) {
@@ -106,7 +141,11 @@ export function TakeOrder({
           type="search"
           className="mt-3"
           aria-label="Search the menu"
-          placeholder="Search the menu"
+          placeholder={typing ? "Search, then Enter to add" : "Search the menu"}
+          autoFocus={typing}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") addFirst();
+          }}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -126,9 +165,11 @@ export function TakeOrder({
               <ul>
                 {g.choices.map((c) => {
                   const full = c.size ? `${c.name}, ${c.size}` : c.name;
-                  const quantity = cart.get(c.key)?.quantity ?? 0;
+                  const line = cart.get(c.key);
+                  const quantity = line?.quantity ?? 0;
                   return (
-                    <li key={c.key} className="flex items-center gap-3 border-b border-line py-2 last:border-b-0">
+                    <li key={c.key} className="border-b border-line py-2 last:border-b-0">
+                      <div className="flex items-center gap-3">
                       <span className="min-w-0 flex-1">
                         <span className="block text-[14.5px] text-ink">
                           {c.name}
@@ -140,15 +181,30 @@ export function TakeOrder({
                       </span>
                       {quantity > 0 && (
                         <>
-                          <Step label={`One less ${full}`} onClick={() => change(c, -1)}>
+                          <Step label={`One less ${full}`} onClick={() => change(c, quantity > 1 ? -1 : -quantity)}>
                             −
                           </Step>
-                          <span className="tnum w-6 text-center text-[15px] font-semibold text-ink">{quantity}</span>
+                          <InlineField
+                            label={`Quantity of ${full}`}
+                            value={String(quantity)}
+                            parse={parseQuantity}
+                            onCommit={(n) => put(c, () => ({ quantity: n }))}
+                            className="w-[52px] font-semibold"
+                          />
                         </>
                       )}
                       <Step label={`Add ${full}`} onClick={() => change(c, 1)}>
                         +
                       </Step>
+                      </div>
+                      {line && (
+                        <InlineNote
+                          label={`note for ${full}`}
+                          placeholder="+ Note"
+                          note={line.note}
+                          onSave={(n) => put(c, () => ({ note: n }))}
+                        />
+                      )}
                     </li>
                   );
                 })}
@@ -167,9 +223,20 @@ export function TakeOrder({
         {count > 0 && (
           <p className="mb-2 max-h-[4.5rem] overflow-y-auto text-[13px] text-muted" aria-label="In this order">
             {lines
-              .map((l) => `${l.quantity} × ${l.choice.name}${l.choice.size ? ` (${l.choice.size})` : ""}`)
+              .map(
+                (l) =>
+                  `${l.quantity} × ${l.choice.name}${l.choice.size ? ` (${l.choice.size})` : ""}${l.note ? ` “${l.note}”` : ""}`,
+              )
               .join(", ")}
           </p>
+        )}
+        {count > 0 && (
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4">
+            <PrintTick label="Print KOT" checked={printKot} onChange={setPrintKot} />
+            <span className="min-w-0 max-w-full">
+              <InlineNote label="order note" placeholder="+ Note for the whole order" note={note} onSave={setNote} />
+            </span>
+          </div>
         )}
         <div className="flex items-center justify-between gap-3">
           <span className="tnum text-[17px] font-semibold text-ink">

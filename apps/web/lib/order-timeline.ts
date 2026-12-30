@@ -7,6 +7,8 @@
  * phone and the owner's board.
  */
 
+import { sumQuantity } from "@menu/shared";
+
 export type OrderStatus =
   | "placed"
   | "accepted"
@@ -21,7 +23,15 @@ export interface OrderEvent {
   kind: string;
   /** ISO 8601, UTC. */
   at: string;
-  data?: { batch?: number; items?: { name: string; quantity: number }[] } | null;
+  data?: {
+    batch?: number;
+    items?: { name: string; quantity: number }[];
+    // An item.changed event: what staff did to one line.
+    name?: string;
+    quantity?: { from: number; to: number };
+    price?: { from: string; to: string };
+    note?: string | null;
+  } | null;
 }
 
 export interface TimelineStep {
@@ -65,7 +75,9 @@ export function buildTimeline(
 
   // Anything this version has never heard of is dropped rather than rendered
   // as a blank row. A future event kind must not break a diner's screen.
-  const known = ordered.filter((e) => isStatus(e.kind) || e.kind === "round_added");
+  const known = ordered.filter(
+    (e) => isStatus(e.kind) || e.kind === "round_added" || e.kind === "item.changed",
+  );
 
   const lastStatusId = known.reduce(
     (id, e) => (isStatus(e.kind) ? e.id : id),
@@ -79,7 +91,9 @@ export function buildTimeline(
     const at = new Date(e.at).getTime();
     const label = isStatus(e.kind)
       ? LABELS[e.kind]
-      : `Round ${e.data?.batch ?? "?"} added`;
+      : e.kind === "item.changed"
+        ? `${e.data?.name ?? "A dish"} changed`
+        : `Round ${e.data?.batch ?? "?"} added`;
 
     steps.push({
       key: `e${e.id}`,
@@ -90,7 +104,7 @@ export function buildTimeline(
       // so only a status event is ever current.
       state: e.id === lastStatusId ? "current" : "done",
       sincePreviousMs: previousAt === null ? null : at - previousAt,
-      detail: describeRound(e),
+      detail: e.kind === "item.changed" ? describeChange(e) : describeRound(e),
     });
 
     previousAt = at;
@@ -121,11 +135,22 @@ export function buildTimeline(
   return steps;
 }
 
+/** "2 → 1.5, 120.00 → 99.00". The kitchen is sent no prices, so it reads none. */
+function describeChange(e: OrderEvent): string | null {
+  const { quantity, price, note } = e.data ?? {};
+  const said = [
+    quantity && `${quantity.from} → ${quantity.to}`,
+    price && `price ${price.from} → ${price.to}`,
+    note !== undefined && (note ? `“${note}”` : "note removed"),
+  ].filter(Boolean);
+  return said.length > 0 ? said.join(", ") : null;
+}
+
 /** "3 items" — the size of a round, for the steps that carry one. */
 function describeRound(e: OrderEvent): string | null {
   const items = e.data?.items;
   if (!items || items.length === 0) return null;
-  const count = items.reduce((n, i) => n + i.quantity, 0);
+  const count = sumQuantity(items);
   return count === 1 ? "1 item" : `${count} items`;
 }
 

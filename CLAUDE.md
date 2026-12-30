@@ -146,9 +146,10 @@ pnpm db:reset                            # drop + re-migrate
 
 ### Invariants enforced in the database (don't re-implement or bypass in app code)
 - One open order per table (partial unique index).
-- Prices are read from the menu inside the order-writing transaction; clients send item ids + quantities only.
+- Prices are read from the menu inside the order-writing transaction; clients send item ids + quantities only. The one exception is the owner editing a line of a placed order (`PATCH orders/:id/items/:iid`), which may set its price; never open that to diners or the kitchen.
 - An item has a base price **xor** priced variants (deferred constraint trigger, mirrored in the shared Zod schema).
-- Bills are written once and snapshot per-line tax; the 30-min bill and 10-min rating windows are SQL predicates. Prices are tax-inclusive by default; service charge is off by default and diner-removable — until the bill is paid (`remove_service_charge` refuses). The bill is a receipt, not a GST invoice. `payment_mode`/`paid_at` are both set or both null (CHECK).
+- Bills are written once (rebuilt only if the order changes before it is paid) and snapshot per-line tax; the 30-min bill and 10-min rating windows are SQL predicates. Prices are tax-inclusive by default; service charge is off by default and diner-removable — until the bill is paid (`remove_service_charge` refuses). The bill is a receipt, not a GST invoice. `payment_mode`/`paid_at` are both set or both null (CHECK).
+- Quantities are `float8` with two decimals (0.5, 0.25): add them with `sumQuantity`, price them with `lineAmount` (`packages/shared/src/quantity.ts`).
 - Platform admin is the only deliberate cross-tenant reach: `merch_*` tables plus SELECT on `businesses`/`tables`. Admin-only columns (`admin_notes`, costing) are stripped in the API, not RLS.
 
 ### Sales records & Insights

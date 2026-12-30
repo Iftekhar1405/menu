@@ -44,6 +44,7 @@ export default function MenuPage() {
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [newCategory, setNewCategory] = useState("");
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     if (!current) return;
@@ -60,6 +61,20 @@ export default function MenuPage() {
     () => (current ? toPreviewMenu(current, categories) : null),
     [current, categories],
   );
+
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const searching = words.length > 0;
+  const shown = searching
+    ? categories
+        .map((c) => ({
+          ...c,
+          items: c.items.filter((i) => {
+            const text = `${i.name} ${i.description ?? ""} ${i.variants.map((v) => v.name).join(" ")} ${c.name}`.toLowerCase();
+            return words.every((w) => text.includes(w));
+          }),
+        }))
+        .filter((c) => c.items.length > 0)
+    : categories;
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -267,7 +282,19 @@ export default function MenuPage() {
           />
         ) : (
           <div className="space-y-8">
-            {categories.map((category) => (
+            <Input
+              type="search"
+              aria-label="Search your dishes"
+              placeholder="Search your dishes"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {searching && shown.length === 0 && (
+              <p className="py-8 text-center text-[14px] text-muted">
+                Nothing on your menu matches “{query.trim()}”.
+              </p>
+            )}
+            {shown.map((category) => (
               <section key={category.id}>
                 <div className="mb-2.5 flex items-center justify-between gap-3">
                   <h2
@@ -312,6 +339,8 @@ export default function MenuPage() {
                         <SortableItem
                           key={item.id}
                           item={item}
+                          // Part of a list cannot be put in order.
+                          fixed={searching}
                           currency={current.currency}
                           onOpen={() => {
                             setDraft(toDraft(item));
@@ -384,15 +413,17 @@ export default function MenuPage() {
 
 function SortableItem({
   item,
+  fixed,
   currency,
   onOpen,
 }: {
   item: Item;
+  fixed: boolean;
   currency: string;
   onOpen: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: item.id });
+    useSortable({ id: item.id, disabled: fixed });
 
   const price = displayPrice({
     ...item,
@@ -415,7 +446,8 @@ function SortableItem({
         {...attributes}
         {...listeners}
         aria-label={`Reorder ${item.name}`}
-        className="spring flex h-9 w-6 shrink-0 cursor-grab items-center justify-center text-faint hover:text-muted active:cursor-grabbing"
+        hidden={fixed}
+        className="spring flex h-9 w-6 shrink-0 cursor-grab [&[hidden]]:hidden items-center justify-center text-faint hover:text-muted active:cursor-grabbing"
       >
         <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
           <circle cx="2" cy="3" r="1.4" /><circle cx="8" cy="3" r="1.4" />

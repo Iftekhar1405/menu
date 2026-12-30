@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  PAYMENT_MODE_LABEL,
   canRoleSetStatus,
   deriveOrderStatus,
   formatMoney,
+  lineAmount,
   type AccessRole,
   type OrderStatus,
-  type PaymentMode,
   type PrintProblem,
 } from "@menu/shared";
 import { api } from "@/lib/api-client";
@@ -29,7 +28,11 @@ import { ProblemsStrip } from "@/components/printing/problems-strip";
 import { problemForRound } from "@/lib/printing/problems";
 import { useBill } from "@/lib/printing/use-bill";
 import { usePrintProblems } from "@/lib/printing/use-print-problems";
-import { PaySheet } from "@/components/sales/pay-sheet";
+import { InlineNote } from "@/components/order/inline-field";
+import { KotAction } from "@/components/order/kot-action";
+import { OrderLines } from "@/components/order/order-lines";
+import { ServedToday, orderTotal } from "@/components/order/served-today";
+import { useOrderDesk, type OrderDesk } from "@/components/order/use-order-desk";
 import type { Order, OrderRound } from "@/lib/types";
 
 type Status = OrderStatus;
@@ -92,7 +95,8 @@ export default function OrdersPage() {
   const [past, setPast] = useState<Order[]>([]);
   /** Served, not settled — including yesterday's, which `past` never holds. */
   const [collect, setCollect] = useState<Order[]>([]);
-  const [paying, setPaying] = useState<Order | null>(null);
+  /** Orders folded down to one line. */
+  const [folded, setFolded] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -156,6 +160,15 @@ export default function OrdersPage() {
       clearInterval(tick);
     };
   }, [load]);
+
+  const apply = useCallback((next: Order) => {
+    const swap = (keep: boolean) => (prev: Order[]) =>
+      keep ? prev.map((o) => (o.id === next.id ? next : o)) : prev.filter((o) => o.id !== next.id);
+    const over = next.status === "paid" || next.status === "cancelled";
+    setOrders(swap(!over && next.status !== "completed"));
+    setCollect(swap(!over));
+  }, []);
+  const desk = useOrderDesk({ business: current, fresh, apply, reload: load, bill });
 
   /*
    * Rows: newest order first, ordered by placedAt only (never updatedAt) so a
@@ -226,27 +239,15 @@ export default function OrdersPage() {
   }
 
   /**
-   * Closes the table: finish everything still live on it, or cancel the lot.
+   * Serves the table: finishes everything still live on it.
    * The API moves every live round, so a round left behind can no longer hold
    * the table open through the derivation.
    *
    * Marking an order served also bills it — after the write that closes it,
    * never before; see billIfClosed.
    */
-  async function closeOrder(order: Order, status: "completed" | "cancelled") {
+  async function serveAll(order: Order) {
     if (!current) return;
-
-    // Only cancelling asks. Serving is tapped constantly during a service,
-    // and a dialog on it would be an obstacle rather than a safeguard.
-    if (status === "cancelled") {
-      const ok = await confirm({
-        title: `Cancel table ${order.table.label}'s order?`,
-        body: "The kitchen stops work on it and the diner is told it was cancelled. This cannot be undone.",
-        confirmLabel: "Cancel order",
-        cancelLabel: "Keep it",
-      });
-      if (!ok) return;
-    }
 
     setBusy(busyKey(order.id));
 
@@ -258,36 +259,12 @@ export default function OrdersPage() {
     setOrders((prev) => prev.filter((o) => o.id !== order.id));
 
     try {
-      await api.patch(`/businesses/${current.id}/orders/${order.id}/status`, { status });
-      await billIfClosed(order, status);
+      await api.patch(`/businesses/${current.id}/orders/${order.id}/status`, { status: "completed" });
+      await billIfClosed(order, "completed");
     } catch {
       // Swallowed on purpose: the reload below corrects an optimistic move
       // the server refused.
     } finally {
-      written();
-      setBusy(null);
-      await load();
-    }
-  }
-
-  /**
-   * Settles an order with how it was paid.
-   *
-   * Offered only on orders that have already been served — paying an order
-   * still on the board would take it off the pass before it was cooked. A 409
-   * means another device got there first; the reload shows what happened.
-   */
-  async function markPaid(order: Order, mode: PaymentMode) {
-    if (!current) return;
-    setBusy(busyKey(order.id));
-    const written = fresh.current.mutating();
-    setCollect((prev) => prev.filter((o) => o.id !== order.id));
-    try {
-      await api.post(`/businesses/${current.id}/orders/${order.id}/paid`, { mode });
-    } catch {
-      // Swallowed: the reload below shows the order's real state.
-    } finally {
-      setPaying(null);
       written();
       setBusy(null);
       await load();
@@ -347,6 +324,15 @@ export default function OrdersPage() {
     if (ok) await paper.printAgain({ roundId: round.id }).catch(() => undefined);
   }
 
+  function fold(id: string) {
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+  const allFolded = rows.length > 0 && rows.every((r) => folded.has(r.order.id));
+
   const gridCols =
     "sm:grid sm:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))] sm:gap-4 lg:gap-5";
 
@@ -361,8 +347,16 @@ export default function OrdersPage() {
             Updates every few seconds. Leave this open during service.
           </p>
         </div>
-        <span className="tnum shrink-0 text-[13px] text-faint">
-          {orders.length} open
+        <span className="flex shrink-0 items-center gap-3">
+          <span className="tnum text-[13px] text-faint">{orders.length} open</span>
+          {rows.length > 0 && (
+            <Button
+              size="sm"
+              onClick={() => setFolded(allFolded ? new Set() : new Set(rows.map((r) => r.order.id)))}
+            >
+              {allFolded ? "Expand all" : "Collapse all"}
+            </Button>
+          )}
         </span>
       </header>
 
@@ -371,15 +365,6 @@ export default function OrdersPage() {
         onPrintAgain={paper.printAgain}
         onDismiss={paper.dismiss}
       />
-
-      {/* Over the board: Bill is pressed on whichever card is on screen. */}
-      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] z-30 flex justify-center px-5 lg:bottom-6">
-        {bill.notice && (
-          <p className="animate-fade-in max-w-[440px] rounded-2xl border border-line bg-surface px-4 py-3 text-[14px] text-ink shadow-lift">
-            {bill.notice}
-          </p>
-        )}
-      </div>
 
       {loading ? (
         <p className="text-[14px] text-faint">Loading…</p>
@@ -448,7 +433,7 @@ export default function OrdersPage() {
                           rounds={rounds}
                           now={now}
                           currency={current.currency}
-                          busy={busy}
+                          busy={busy ?? desk.busy}
                           businessId={current.id}
                           role={role}
                           showMoney={showsMoney(role)}
@@ -461,14 +446,10 @@ export default function OrdersPage() {
                           onAdvanceRound={(round, status) =>
                             void advanceRound(order, round, status)
                           }
-                          onClose={() => void closeOrder(order, "completed")}
-                          onCancel={() => void closeOrder(order, "cancelled")}
-                          onBill={async () => {
-                            setBusy(`${order.id}:bill`);
-                            await bill.print(order);
-                            setBusy(null);
-                          }}
-                          onBillPdf={() => void bill.pdf(order)}
+                          onServeAll={() => void serveAll(order)}
+                          desk={role === "owner" ? desk : null}
+                          folded={folded.has(order.id)}
+                          onFold={() => fold(order.id)}
                         />
                       </div>
                     );
@@ -484,8 +465,8 @@ export default function OrdersPage() {
         <ToCollect
           orders={collect}
           currency={current.currency}
-          busy={busy}
-          onPay={setPaying}
+          busy={desk.busy}
+          onPay={(order) => void desk.closeTable(order)}
         />
       )}
 
@@ -499,25 +480,8 @@ export default function OrdersPage() {
         />
       )}
 
-      {paying && (
-        <PaySheet
-          title={`Table ${paying.table.label} · #${paying.dailyNumber}`}
-          total={paying.bill?.total ?? orderTotal(paying)}
-          currency={current.currency}
-          busy={busy === busyKey(paying.id)}
-          current={paying.bill?.paymentMode ?? null}
-          onPick={(mode) => void markPaid(paying, mode)}
-          onClose={() => setPaying(null)}
-        />
-      )}
+      {desk.dialogs}
     </div>
-  );
-}
-
-/** An order's total from its lines, for a bill that has not been cut yet. */
-function orderTotal(order: Order): string {
-  return String(
-    order.items.reduce((sum, i) => sum + Number(i.unitPrice ?? 0) * i.quantity, 0),
   );
 }
 
@@ -540,14 +504,23 @@ function ToCollect({
   busy: string | null;
   onPay: (order: Order) => void;
 }) {
+  const [open, setOpen] = useState(true);
   return (
     <section className="mt-10">
-      <h2 className="flex items-baseline gap-2 border-t border-line pt-5 text-[13px] font-semibold uppercase tracking-[0.12em] text-faint">
-        To collect
-        <span className="tnum text-ink">{orders.length}</span>
-      </h2>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-baseline justify-between gap-3 border-t border-line pt-5 text-left"
+      >
+        <h2 className="text-[13px] font-semibold uppercase tracking-[0.12em] text-faint">
+          To collect
+          <span className="tnum ml-2 text-ink">{orders.length}</span>
+        </h2>
+        <span className="text-[13px] text-muted">{open ? "Hide" : "Show"}</span>
+      </button>
 
-      <ul className="mt-4 space-y-2">
+      <ul className="mt-4 space-y-2" hidden={!open}>
         {orders.map((order) => (
           <li
             key={order.id}
@@ -569,192 +542,6 @@ function ToCollect({
         ))}
       </ul>
     </section>
-  );
-}
-
-/** Paper from the shop's printer, or either document as a file. */
-type BillWanted = "bill" | "pdf" | "receipt";
-
-/**
- * What has already gone out today.
- *
- * Kept out of the board on purpose — a served order is not work in progress
- * and would only crowd the columns staff are watching. But it has to be
- * reachable, because reprinting a bill is a normal thing to need later.
- */
-function ServedToday({
-  orders,
-  businessId,
-  currency,
-  showMoney,
-  bill,
-}: {
-  orders: Order[];
-  bill: ReturnType<typeof useBill>;
-  businessId: string;
-  currency: string;
-  showMoney: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-
-  async function get(order: Order, what: BillWanted) {
-    setBusy(`${order.id}:${what}`);
-    await (what === "bill" ? bill.print(order) : bill.pdf(order, what === "receipt" ? "receipt" : "bill"));
-    setBusy(null);
-  }
-
-  return (
-    <section className="mt-10">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-baseline justify-between gap-3 border-t border-line pt-5 text-left"
-      >
-        <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-faint">
-          Earlier today
-          <span className="tnum ml-2 text-ink">{orders.length}</span>
-        </span>
-        <span className="text-[13px] text-muted">{open ? "Hide" : "Show"}</span>
-      </button>
-
-      {open && (
-        <ul className="mt-4 space-y-2">
-          {orders.map((order) => {
-            const total = order.items.reduce(
-              (sum, i) => sum + Number(i.unitPrice ?? 0) * i.quantity,
-              0,
-            );
-            return (
-              <ServedOrderRow
-                key={order.id}
-                order={order}
-                total={total}
-                currency={currency}
-                businessId={businessId}
-                busy={busy}
-                showMoney={showMoney}
-                onBill={get}
-              />
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function ServedOrderRow({
-  order,
-  total,
-  currency,
-  businessId,
-  busy,
-  showMoney,
-  onBill,
-}: {
-  order: Order;
-  total: number;
-  currency: string;
-  businessId: string;
-  busy: string | null;
-  showMoney: boolean;
-  onBill: (order: Order, what: BillWanted) => void;
-}) {
-  const [openTimeline, setOpenTimeline] = useState(false);
-  const [events, setEvents] = useState<OrderEvent[] | null>(null);
-
-  useEffect(() => {
-    if (!openTimeline) return;
-    let live = true;
-    void api
-      .get<OrderEvent[]>(`/businesses/${businessId}/orders/${order.id}/events`)
-      .then((rows) => live && setEvents(rows))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [openTimeline, businessId, order.id]);
-
-  return (
-    <li className="rounded-2xl border border-line bg-surface px-4 py-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button
-          type="button"
-          onClick={() => setOpenTimeline((o) => !o)}
-          aria-expanded={openTimeline}
-          className="flex min-w-0 flex-1 items-center gap-4 text-left"
-        >
-          <span className="text-[14px] font-medium">Table {order.table.label}</span>
-          <span className="tnum text-[13px] text-faint">#{order.dailyNumber}</span>
-          {order.status === "cancelled" ? (
-            <span className="rounded-full bg-[#FDF3F2] px-2 py-0.5 text-[12px] font-medium text-[#8C1D18]">
-              Cancelled
-            </span>
-          ) : (
-            <span className="text-[13px] text-muted">
-              {order.items.reduce((n, i) => n + i.quantity, 0)} items
-            </span>
-          )}
-          {order.bill?.paymentMode && (
-            <span className="rounded-full bg-raised px-2 py-0.5 text-[12px] font-medium text-muted">
-              {PAYMENT_MODE_LABEL[order.bill.paymentMode]}
-            </span>
-          )}
-          <span className="ml-auto text-[13px] text-muted">{openTimeline ? "▴" : "▾"}</span>
-        </button>
-        {showMoney && (
-          <span className="tnum text-[14px] font-semibold">
-            {formatMoney(String(total), currency)}
-          </span>
-        )}
-        {(order.status === "completed" || order.status === "paid") && (
-          <span className="flex gap-1.5">
-            <Button
-              size="sm"
-              loading={busy === `${order.id}:bill`}
-              onClick={() => onBill(order, "bill")}
-            >
-              Bill
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              loading={busy === `${order.id}:pdf`}
-              onClick={() => onBill(order, "pdf")}
-              title="Download the bill"
-            >
-              PDF
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              loading={busy === `${order.id}:receipt`}
-              onClick={() => onBill(order, "receipt")}
-            >
-              Receipt
-            </Button>
-          </span>
-        )}
-      </div>
-
-      {openTimeline && (
-        <div className="mt-3 border-t border-line pt-3">
-          {events === null ? (
-            <p className="text-[12.5px] text-faint">Loading…</p>
-          ) : (
-            <OrderTimeline
-              steps={buildTimeline(events, {
-                status: order.status,
-                showUpcoming: false,
-              })}
-              tone="staff"
-              showGaps
-            />
-          )}
-        </div>
-      )}
-    </li>
   );
 }
 
@@ -782,10 +569,10 @@ function OrderCard({
   onReprint,
   onPrintAgain,
   onAdvanceRound,
-  onClose,
-  onCancel,
-  onBill,
-  onBillPdf,
+  onServeAll,
+  desk,
+  folded,
+  onFold,
 }: {
   order: Order;
   rounds: OrderRound[];
@@ -802,10 +589,11 @@ function OrderCard({
   onReprint: ((round: OrderRound) => void) | null;
   onPrintAgain: (problem: PrintProblem) => void;
   onAdvanceRound: (round: OrderRound, status: Status) => void;
-  onClose: () => void;
-  onCancel: () => void;
-  onBill: () => void;
-  onBillPdf: () => void;
+  onServeAll: () => void;
+  /** The owner's hands on the order. Null for the kitchen, which only reads it. */
+  desk: OrderDesk | null;
+  folded: boolean;
+  onFold: () => void;
 }) {
   const [openTimeline, setOpenTimeline] = useState(false);
   const [events, setEvents] = useState<OrderEvent[] | null>(null);
@@ -840,7 +628,7 @@ function OrderCard({
 
   const total = rounds
     .flatMap((r) => r.items)
-    .reduce((sum, i) => sum + Number(i.unitPrice ?? 0) * i.quantity, 0);
+    .reduce((sum, i) => sum + lineAmount(i.unitPrice ?? 0, i.quantity), 0);
 
   return (
     <article
@@ -852,9 +640,9 @@ function OrderCard({
       <header className="flex items-baseline justify-between gap-3">
         <button
           type="button"
-          onClick={() => setOpenTimeline((o) => !o)}
-          aria-expanded={openTimeline}
-          className="flex min-w-0 flex-1 items-baseline justify-between gap-3 text-left"
+          onClick={onFold}
+          aria-expanded={!folded}
+          className="-my-2 flex min-h-10 min-w-0 flex-1 items-center justify-between gap-3 text-left"
         >
           <span className="flex min-w-0 items-baseline gap-2">
             <h3 className="font-display text-[16px] font-semibold">
@@ -868,12 +656,22 @@ function OrderCard({
           </span>
           <span className="tnum shrink-0 text-[13px] text-faint">
             #{order.dailyNumber} · {minutes === 0 ? "just now" : `${minutes}m`}
-            <span aria-hidden className="ml-1.5">{openTimeline ? "▴" : "▾"}</span>
+            <span aria-hidden className="ml-1.5">{folded ? "▾" : "▴"}</span>
           </span>
         </button>
       </header>
 
-      {openTimeline && (
+      {!folded && desk && (primary || order.note) && (
+        <InlineNote
+          label="order note"
+          placeholder="+ Note for the whole order"
+          note={order.note ?? null}
+          onSave={(note) => void desk.setNote(order, note)}
+        />
+      )}
+      {!desk && order.note && <p className="mt-2 text-[13.5px] font-medium">“{order.note}”</p>}
+
+      {!folded && openTimeline && (
         <div className="mt-3 border-t border-line pt-3">
           {events === null ? (
             <p className="text-[12.5px] text-faint">Loading…</p>
@@ -890,7 +688,7 @@ function OrderCard({
         </div>
       )}
 
-      {rounds.map((round) => {
+      {!folded && rounds.map((round) => {
         const action = solo ? null : nextActionFor(role, round.status);
         const unprinted = problemForRound(problems, round.id);
         const hasKot = round.status !== "placed" && round.status !== "cancelled";
@@ -913,20 +711,16 @@ function OrderCard({
                 </span>
               </div>
             )}
-            <ul className="space-y-1">
-              {round.items.map((item) => (
-                <li key={item.id} className="flex items-baseline gap-2 text-[14px]">
-                  <span className="tnum shrink-0 font-semibold">{item.quantity}×</span>
-                  <span className="min-w-0 flex-1">
-                    {item.nameSnapshot}
-                    {item.variantSnapshot && (
-                      <span className="text-muted"> · {item.variantSnapshot}</span>
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {unprinted ? (
+            <OrderLines order={order} items={round.items} currency={currency} desk={desk} />
+            {desk && onReprint && (round.kotState === "changed" || round.kotState === "skipped") ? (
+              <KotAction
+                round={round}
+                problem={unprinted}
+                busy={busy === `${order.id}:${round.id}:kot`}
+                onPrint={() => void desk.printKot(order, round)}
+                onReprint={() => onReprint(round)}
+              />
+            ) : unprinted ? (
               <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-[#FDF3F2] py-1 pl-3 pr-1 dark:bg-[rgba(179,38,30,0.12)]">
                 <p className="min-w-0 text-[12.5px] text-[#8C1D18] dark:text-[#F2B8B5]">
                   <span className="font-semibold">KOT not printed</span>
@@ -966,34 +760,51 @@ function OrderCard({
         );
       })}
 
+      {!folded && (
+        <button
+          type="button"
+          onClick={() => setOpenTimeline((o) => !o)}
+          aria-expanded={openTimeline}
+          className="mt-1 min-h-9 text-[12.5px] text-faint underline-offset-2 hover:text-ink hover:underline"
+        >
+          {openTimeline ? "Hide history" : "Show history"}
+        </button>
+      )}
+
       {(showMoney || primary || (solo && soloAction)) && (
         <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
           {showMoney && (
-            <span className="tnum text-[14px] font-semibold">
+            <span className="tnum text-[15px] font-semibold">
               {formatMoney(String(total), currency)}
             </span>
           )}
-          <span className="flex flex-1 flex-wrap justify-end gap-1.5">
-            {primary && canRoleSetStatus(role, order.status, "cancelled") && (
-              <Button variant="ghost" size="sm" onClick={onCancel} disabled={working}>
-                Cancel
-              </Button>
-            )}
-            {primary && (
-              <>
-                <Button variant="ghost" size="sm" onClick={onBillPdf} disabled={working} title="Download the bill">
+          {primary && desk && (
+              <span className="ml-auto flex gap-1">
+                <Button variant="ghost" size="sm" onClick={() => void desk.billPdf(order)} disabled={working} title="Download the bill">
                   PDF
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={onBill}
+                  onClick={() => void desk.printBill(order)}
                   loading={busy === `${order.id}:bill`}
                   disabled={working}
                 >
                   Bill
                 </Button>
-              </>
+              </span>
+          )}
+          {/* Whatever does not fit a narrow column takes the next line, whole. */}
+          <span className="flex w-full flex-wrap gap-1.5 [&>*]:flex-1 [&>*]:whitespace-nowrap [&>*]:px-2">
+            {primary && canRoleSetStatus(role, order.status, "cancelled") && (
+              <Button variant="danger" size="sm" onClick={() => void desk?.cancelOrder(order)} disabled={working}>
+                Cancel
+              </Button>
+            )}
+            {primary && desk && (
+              <Button size="sm" onClick={() => void desk.closeTable(order)} disabled={working}>
+                Close table
+              </Button>
             )}
             {solo && soloAction && (
               <Button
@@ -1013,7 +824,7 @@ function OrderCard({
                 size="sm"
                 loading={busy === busyKey(order.id)}
                 disabled={working}
-                onClick={onClose}
+                onClick={onServeAll}
               >
                 Serve all
               </Button>

@@ -110,6 +110,8 @@ export interface OrderLine {
   // rather than re-deciding who gets to see it.
   unitPrice?: string;
   quantity: number;
+  /** What staff told the kitchen about this line. */
+  note?: string | null;
 }
 
 /**
@@ -125,6 +127,8 @@ export interface OrderRound {
   seq: number;
   kotNumber: number;
   status: OrderStatus;
+  /** The kitchen's paper: as ordered, never printed, or out of date. */
+  kotState?: "sent" | "skipped" | "changed";
   placedAt: string;
   items: OrderLine[];
 }
@@ -135,6 +139,7 @@ export interface Order {
   dailyNumber: number;
   placedAt: string;
   isRunning: boolean;
+  note?: string | null;
   table: { id: string; label: string };
   rounds: OrderRound[];
   /**

@@ -1,3 +1,4 @@
+import { lineAmount } from "@menu/shared";
 import type { Order } from "./types";
 
 /** What a table is doing right now, as the Tables page shows it. */
@@ -49,6 +50,6 @@ export function orderAmount(order: Order): string {
     order.rounds
       .filter((r) => r.status !== "cancelled")
       .flatMap((r) => r.items)
-      .reduce((sum, i) => sum + Number(i.unitPrice ?? 0) * i.quantity, 0),
+      .reduce((sum, i) => sum + lineAmount(i.unitPrice ?? 0, i.quantity), 0),
   );
 }

@@ -8,6 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePrintPref, type PrintPref } from "@/lib/print-pref";
+import { PrintTick } from "./print-tick";
 import { Button } from "./ui";
 
 export interface ConfirmOptions {
@@ -19,11 +21,18 @@ export interface ConfirmOptions {
   cancelLabel?: string;
   /** Destructive styling, and the default. */
   tone?: "danger" | "normal";
+  /** Something to print along with it. Starts as this device last left it. */
+  tick?: { label: string; pref: PrintPref };
 }
 
-type Resolver = (ok: boolean) => void;
+export interface ConfirmAnswer {
+  ok: boolean;
+  ticked: boolean;
+}
 
-const ConfirmContext = createContext<((o: ConfirmOptions) => Promise<boolean>) | null>(
+type Resolver = (answer: ConfirmAnswer) => void;
+
+const ConfirmContext = createContext<((o: ConfirmOptions) => Promise<ConfirmAnswer>) | null>(
   null,
 );
 
@@ -32,9 +41,21 @@ const ConfirmContext = createContext<((o: ConfirmOptions) => Promise<boolean>) |
  * single step rather than being split across a callback.
  */
 export function useConfirm() {
+  const ask = useConfirmTick();
+  return useCallback(async (o: ConfirmOptions) => (await ask(o)).ok, [ask]);
+}
+
+/** As useConfirm, and says whether its tick was left on. */
+export function useConfirmTick() {
   const confirm = useContext(ConfirmContext);
   if (!confirm) throw new Error("useConfirm must be used inside ConfirmProvider");
   return confirm;
+}
+
+function Tick({ label, pref, onChange }: { label: string; pref: PrintPref; onChange: (on: boolean) => void }) {
+  const [on, setOn] = usePrintPref(pref);
+  useEffect(() => onChange(on), [on, onChange]);
+  return <PrintTick className="mt-3" label={label} checked={on} onChange={setOn} />;
 }
 
 /**
@@ -51,17 +72,22 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const ticked = useRef(false);
+  const onTick = useCallback((on: boolean) => {
+    ticked.current = on;
+  }, []);
 
   const confirm = useCallback((opts: ConfirmOptions) => {
     returnFocus.current = document.activeElement as HTMLElement | null;
+    ticked.current = false;
     setOptions(opts);
-    return new Promise<boolean>((resolve) => {
+    return new Promise<ConfirmAnswer>((resolve) => {
       resolver.current = resolve;
     });
   }, []);
 
   const close = useCallback((ok: boolean) => {
-    resolver.current?.(ok);
+    resolver.current?.({ ok, ticked: ticked.current });
     resolver.current = null;
     setOptions(null);
     // Put focus back where it came from, so a keyboard user is not dropped at
@@ -88,7 +114,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       }
       // A minimal focus trap. Two buttons, so cycling between them is enough.
       if (e.key === "Tab" && dialogRef.current) {
-        const focusable = dialogRef.current.querySelectorAll<HTMLElement>("button");
+        const focusable = dialogRef.current.querySelectorAll<HTMLElement>("button, input");
         if (focusable.length === 0) return;
         const first = focusable[0]!;
         const last = focusable[focusable.length - 1]!;
@@ -159,6 +185,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                 {options.body}
               </p>
             )}
+
+            {options.tick && <Tick {...options.tick} onChange={onTick} />}
 
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button

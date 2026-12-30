@@ -1,4 +1,4 @@
-import { PAYMENT_MODE_LABEL } from "@menu/shared";
+import { PAYMENT_MODE_LABEL, sumQuantity } from "@menu/shared";
 import type { ExportBill } from "./types";
 
 type Cell = string | number | boolean | null | undefined;
@@ -41,7 +41,7 @@ export function registerCsv(bills: ExportBill[], tz: string): string {
       return [
         b.billNumber, date, time, b.tableLabel, b.paymentMode ? "Paid" : "Unpaid",
         b.paymentMode ? PAYMENT_MODE_LABEL[b.paymentMode] : "", paid ? `${paid.date} ${paid.time}` : "",
-        b.lines.reduce((a, l) => a + l.quantity, 0),
+        sumQuantity(b.lines),
         b.subtotal, b.taxTotal, b.serviceCharge, b.roundOff, b.total,
         b.pricesIncludeTax ? "Yes" : "No", b.taxLabel, b.gstin ?? "",
       ];

@@ -64,17 +64,18 @@ test("a table shows its status, and its current order behind the i", async ({ pa
   await page.goto("/tables");
   await expect(card("T1")).toContainText("Free");
   await expect(card("T6")).toContainText("Paused");
-  await info("T1").click();
-  await expect(sheet("T1")).toContainText("No order at this table right now.");
+  await info("T6").click();
+  await expect(sheet("T6")).toContainText("This table is paused and has no order.");
+  await sheet("T6").getByRole("button", { name: "Close", exact: true }).click();
 
-  // ── An order started from the panel turns the card ───────────────────────
+  // ── Tapping an empty table orders for it, and turns the card ─────────────
   const order = async (label: string) => {
     const take = page.getByRole("dialog", { name: `Order for table ${label}`, exact: true });
     await take.getByRole("button", { name: "Add Butter Naan" }).click();
     await take.getByRole("button", { name: /^Place order/ }).click();
     await expect(take).toHaveCount(0);
   };
-  await sheet("T1").getByRole("button", { name: "Add order" }).click();
+  await info("T1").click();
   await order("T1");
   await expect(card("T1")).toContainText("Accepted");
   for (const t of ["T2", "T3", "T4"]) {
@@ -105,10 +106,15 @@ test("a table shows its status, and its current order behind the i", async ({ pa
   await shot(page, "71-table-order");
   await page.setViewportSize({ width: 390, height: 844 });
   await shot(page, "72-table-order-phone");
-  await sheet("T3").getByRole("button", { name: "Close" }).click();
+  await sheet("T3").getByRole("button", { name: "Close", exact: true }).click();
   await shot(page, "73-table-status-phone", true);
-  // Opening the order did not also select the table for printing.
-  await expect(page.getByText("Select all")).toBeVisible();
+  // Choosing tables for QR cards is kept apart from serving them.
+  await expect(page.getByText("Select all")).toHaveCount(0);
+  await page.getByRole("button", { name: "Manage tables & QR" }).click();
+  await page.getByLabel("Select T1").check();
+  await expect(page.getByText("1 selected")).toBeVisible();
+  await shot(page, "75-manage-tables-phone", true);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
 
   await page.emulateMedia({ colorScheme: "dark" });
   await page.setViewportSize({ width: 1280, height: 800 });
