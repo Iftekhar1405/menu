@@ -205,6 +205,8 @@ BEGIN
     (gen_random_uuid(), p_business_id, v_order_id, v_seq, v_day, v_kot, 'placed', now())
   RETURNING id INTO v_round_id;
 
+  -- created_at is the wall clock, not now(): now() is the same for every line
+  -- of a round, and the lines then came back shuffled.
   FOR v_line IN SELECT * FROM jsonb_array_elements(p_lines)
   LOOP
     v_quantity := round((v_line->>'quantity')::numeric, 2)::float8;
@@ -249,7 +251,7 @@ BEGIN
     VALUES
       (gen_random_uuid(), v_order_id, p_business_id, v_item.id, v_item.name,
        v_variant_name, v_price, v_quantity,
-       NULLIF(btrim(COALESCE(v_line->>'note', '')), ''), v_round_id, now());
+       NULLIF(btrim(COALESCE(v_line->>'note', '')), ''), v_round_id, clock_timestamp());
   END LOOP;
 
   -- Log the round. There is no AFTER INSERT event trigger on order_rounds
@@ -700,10 +702,9 @@ BEGIN
   --
   -- Ordered by first appearance so the bill still reads in the order the
   -- table ate, then by the grouping key itself. The key is needed because
-  -- first_at alone is not a total order: created_at is now(), which is
-  -- transaction-stable, so every dish in one round shares a timestamp and
-  -- the lines within a round would otherwise come back in whatever order the
-  -- plan happened to produce. A bill is a document people reprint and compare.
+  -- first_at alone is not a total order: in rounds placed before lines were
+  -- stamped one by one, every dish shares a timestamp, and the lines would
+  -- otherwise come back in whatever order the plan happened to produce. A bill is a document people reprint and compare.
   FOR v_line IN
     SELECT oi.name_snapshot,
            oi.variant_snapshot,

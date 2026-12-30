@@ -92,7 +92,7 @@ describe("changing a line", () => {
     expect((await bill(o.id)).total).toBe("300.00");
     await call("PATCH", `/orders/${o.id}/items/${o.naan.id}`, { unitPrice: 99.5 });
     const b = await bill(o.id);
-    expect(b.lines).toMatchObject([{ name: "Dal", quantity: 1 }, { name: "Naan", quantity: 1.5, lineTotal: "149.25" }]);
+    expect(b.lines).toMatchObject([{ name: "Naan", quantity: 1.5, lineTotal: "149.25" }, { name: "Dal", quantity: 1 }]);
     expect(b.total).toBe("269.00");
   });
 

@@ -424,6 +424,7 @@ export class OrdersService {
         },
         items: { orderBy: { createdAt: "asc" } },
         cancellations: { orderBy: { createdAt: "asc" } },
+        bill: { select: { id: true, total: true, paymentMode: true } },
       },
     });
 
@@ -570,6 +571,7 @@ export class OrdersService {
         UPDATE order_items SET changed_at = clock_timestamp() WHERE id = ${itemId}::uuid`;
     }
     if (quantity !== undefined || noted) await this.outdateKot(line.round);
+    await this.rebill(businessId, orderId, line.order.status);
 
     await this.prisma.db.orderEvent.create({
       data: {
@@ -592,6 +594,12 @@ export class OrdersService {
     });
     await this.announceMove(businessId, line.order.tableId, false);
     return this.orderForBoard(businessId, orderId, "owner");
+  }
+
+  /** A served order's total is read off its bill, so the bill keeps up at once. */
+  private async rebill(businessId: string, orderId: string, status: OrderStatus): Promise<void> {
+    if (status !== "completed") return;
+    await this.prisma.db.$queryRaw`SELECT generate_bill(${orderId}::uuid, ${businessId}::uuid)`;
   }
 
   /** The kitchen is holding a KOT that no longer says what is wanted. */
@@ -650,6 +658,7 @@ export class OrdersService {
         SELECT fire_round_ticket(${businessId}::uuid, ${line.roundId}::uuid, ${gone}::jsonb)`;
     }
     await this.prisma.db.orderItem.delete({ where: { id: itemId } });
+    await this.rebill(businessId, orderId, line.order.status);
 
     // A round with nothing left in it is cancelled, as when a diner empties one.
     if (live && !left.some((i) => i.roundId === line.roundId)) {
