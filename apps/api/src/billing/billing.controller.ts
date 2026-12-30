@@ -83,6 +83,15 @@ export class BillingController {
     return this.billing.generate(user.id, bid, id);
   }
 
+  @Get("orders/:id/bill/preview")
+  preview(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("id") id: string,
+  ) {
+    return this.billing.preview(user.id, bid, id);
+  }
+
   @Get("orders/:id/bill")
   forOrder(
     @CurrentUser() user: RequestUser,

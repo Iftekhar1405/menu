@@ -463,6 +463,8 @@ model OrderRound {
   businessDay DateTime    @map("business_day") @db.Date
   /// What the pass calls this ticket. Per business, per day.
   kotNumber   Int         @map("kot_number")
+  /// The kitchen's paper: 'sent', 'skipped' or 'changed' since it printed.
+  kotState    String      @default("sent") @map("kot_state")
   status      OrderStatus @default(placed)
   placedAt    DateTime    @default(now()) @map("placed_at") @db.Timestamptz(6)
   acceptedAt  DateTime?   @map("accepted_at") @db.Timestamptz(6)
@@ -494,7 +496,12 @@ model OrderItem {
   variantSnapshot String? @map("variant_snapshot")
   unitPrice       Decimal @map("unit_price") @db.Decimal(10, 2)
 
-  quantity  Int
+  /// Two decimal places at most: half a plate, a quarter kilo.
+  quantity  Float
+  /// What the kitchen should know about this line.
+  note      String?
+  /// When staff last changed the line. A bill issued before this is rebuilt.
+  changedAt DateTime? @map("changed_at") @db.Timestamptz(6)
   /// Which round this arrived in, so staff can see what is new.
   roundId   String   @map("round_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -538,7 +545,7 @@ model OrderItemCancellation {
   orderItemId String? @map("order_item_id") @db.Uuid
 
   /// How many units went. The line keeps whatever is still live.
-  quantity Int
+  quantity Float
 
   nameSnapshot    String  @map("name_snapshot")
   variantSnapshot String? @map("variant_snapshot")
@@ -654,7 +661,7 @@ model BillLine {
   businessId String  @map("business_id") @db.Uuid
   name       String
   variant    String?
-  quantity   Int
+  quantity   Float
   unitPrice  Decimal @map("unit_price") @db.Decimal(10, 2)
   /// Gross, as the menu displayed it.
   lineTotal  Decimal @map("line_total") @db.Decimal(10, 2)

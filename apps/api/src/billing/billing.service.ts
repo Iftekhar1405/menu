@@ -77,6 +77,33 @@ export class BillingService {
    */
   async generate(userId: string, businessId: string, orderId: string): Promise<Bill> {
     await this.businesses.assertOwns(userId, businessId);
+    await this.billable(businessId, orderId);
+    await this.prisma.db.$queryRaw`SELECT generate_bill(${orderId}::uuid, ${businessId}::uuid)`;
+    return this.forOrder(userId, businessId, orderId);
+  }
+
+  /**
+   * What the bill would say, without there being one.
+   *
+   * The till shows the amount before anybody has agreed to close the table.
+   * Written and taken back, so it is the same arithmetic as the real one and
+   * uses up no bill number.
+   */
+  async preview(userId: string, businessId: string, orderId: string): Promise<{ total: string }> {
+    await this.businesses.assertOwns(userId, businessId);
+    await this.billable(businessId, orderId);
+    await this.prisma.db.$executeRaw`SAVEPOINT bill_preview`;
+    await this.prisma.db.$queryRaw`SELECT generate_bill(${orderId}::uuid, ${businessId}::uuid)`;
+    const { total } = await this.forOrder(userId, businessId, orderId);
+    await this.prisma.db.$executeRaw`ROLLBACK TO SAVEPOINT bill_preview`;
+    return { total };
+  }
+
+  /** Waits out a change to the order, so the bill is never of half of one. */
+  private async billable(businessId: string, orderId: string): Promise<void> {
+    await this.prisma.db.$executeRaw`
+      SELECT pg_advisory_xact_lock(hashtext(table_id::text))
+      FROM orders WHERE id = ${orderId}::uuid AND business_id = ${businessId}::uuid`;
 
     const order = await this.prisma.db.order.findFirst({
       where: { id: orderId, businessId },
@@ -86,9 +113,6 @@ export class BillingService {
     if (order.status === "cancelled") {
       throw new BadRequestException("A cancelled order has no bill");
     }
-
-    await this.prisma.db.$queryRaw`SELECT generate_bill(${orderId}::uuid, ${businessId}::uuid)`;
-    return this.forOrder(userId, businessId, orderId);
   }
 
   async forOrder(userId: string, businessId: string, orderId: string): Promise<Bill> {

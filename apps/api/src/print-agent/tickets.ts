@@ -22,6 +22,8 @@ export interface Job {
   eventId: bigint;
   orderId: string;
   roundId: string | null;
+  /** For a void, the KOT it was taken off: the round's latest before it. */
+  kotId: bigint | null;
   at: Date;
   /** The database's clock, the only one that counts. */
   now: Date;
@@ -46,7 +48,8 @@ export async function loadTickets(
   which: Prisma.Sql,
 ): Promise<Map<string, Job[]>> {
   // A void comes with its round's KOT, which decides whether it prints on
-  // its own. One round fires one KOT.
+  // its own. A round changed by staff may have had a second KOT, and that one
+  // was already without whatever had been cancelled before it.
   const events = await db.$queryRaw<
     {
       id: bigint; orderId: string; roundId: string | null; kind: string; data: unknown;
@@ -58,8 +61,8 @@ export async function loadTickets(
     FROM order_events e
     LEFT JOIN LATERAL (
       SELECT f.id, f.at FROM order_events f
-       WHERE e.data ? 'void' AND f.round_id = e.round_id AND f.data ? 'kot'
-       ORDER BY f.id LIMIT 1
+       WHERE e.data ? 'void' AND f.round_id = e.round_id AND f.data ? 'kot' AND f.id < e.id
+       ORDER BY f.id DESC LIMIT 1
     ) k ON true
     WHERE e.business_id = ${businessId}::uuid
       AND e.id IN (${which})
@@ -124,7 +127,7 @@ export async function loadTickets(
             : null,
       });
       return [{
-        eventId: e.id, orderId: e.orderId, roundId: e.roundId, at: e.at, now: e.now,
+        eventId: e.id, orderId: e.orderId, roundId: e.roundId, kotId: e.kotId, at: e.at, now: e.now,
         ticket, offer, requestedAt, receipts: mine,
       }];
     });

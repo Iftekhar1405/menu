@@ -98,7 +98,7 @@ export class SalesService {
     >`
       SELECT b.id, b.order_id, b.bill_number, b.table_label, b.issued_at, b.total::text AS total,
              b.payment_mode::text AS payment_mode, b.paid_at, ${CURSOR_AT} AS cursor_at,
-             COALESCE((SELECT SUM(l.quantity) FROM bill_lines l WHERE l.bill_id = b.id), 0)::int AS items
+             round(COALESCE((SELECT SUM(l.quantity) FROM bill_lines l WHERE l.bill_id = b.id), 0)::numeric, 2)::float8 AS items
       FROM bills b
       WHERE ${where} AND ${beforeCursor(after)}
       ORDER BY b.issued_at DESC, b.id DESC

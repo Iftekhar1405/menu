@@ -1,3 +1,4 @@
+import { sumQuantity } from "../quantity";
 import { EscPos } from "./bytes";
 import { centre, columnsFor, rule, twoCol, wrap, type PaperWidth } from "./layout";
 
@@ -180,7 +181,7 @@ function kitchenTicket(t: KitchenTicket, cols: number): Uint8Array {
 
   p.line();
   p.line(rule(cols, "-"));
-  p.line(twoCol("Items", String(t.items.reduce((s, i) => s + i.quantity, 0)), cols));
+  p.line(twoCol("Items", String(sumQuantity(t.items)), cols));
 
   return p.cut().bytes();
 }

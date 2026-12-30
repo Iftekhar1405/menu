@@ -40,7 +40,7 @@ export class AnalyticsService {
     const items = await db.$queryRaw<{ name: string; variant: string | null; category: string; qty: number; gross: string }[]>`
       SELECT l.name, l.variant,
              COALESCE(cat.category_name, CASE WHEN cat.menu_item_id IS NULL THEN 'Deleted item' ELSE 'Uncategorised' END) AS category,
-             sum(l.quantity)::int AS qty, sum(l.line_total)::text AS gross
+             round(sum(l.quantity)::numeric, 2)::float8 AS qty, sum(l.line_total)::text AS gross
       FROM bills b JOIN bill_lines l ON l.bill_id = b.id
       ${LINE_CATEGORY_JOIN}
       WHERE ${where} AND ${lineMatch(filter)}
@@ -48,7 +48,7 @@ export class AnalyticsService {
 
     const categories = await db.$queryRaw<{ category: string; qty: number; gross: string }[]>`
       SELECT COALESCE(cat.category_name, CASE WHEN cat.menu_item_id IS NULL THEN 'Deleted item' ELSE 'Uncategorised' END) AS category,
-             sum(l.quantity)::int AS qty, sum(l.line_total)::text AS gross
+             round(sum(l.quantity)::numeric, 2)::float8 AS qty, sum(l.line_total)::text AS gross
       FROM bills b JOIN bill_lines l ON l.bill_id = b.id
       ${LINE_CATEGORY_JOIN}
       WHERE ${where} AND ${lineMatch(filter)}
@@ -92,7 +92,7 @@ export class AnalyticsService {
     // Date range only: a cancelled line never reached a bill, so payment,
     // table-on-bill, total and bill-number filters have nothing to match.
     const cancelRows = await db.$queryRaw<{ reason: string; units: number; value: string }[]>`
-      SELECT c.reason::text AS reason, sum(c.quantity)::int AS units, sum(c.quantity * c.unit_price)::text AS value
+      SELECT c.reason::text AS reason, round(sum(c.quantity)::numeric, 2)::float8 AS units, round(sum(c.quantity::numeric * c.unit_price), 2)::text AS value
       FROM order_item_cancellations c
       WHERE c.business_id = ${businessId}::uuid
         AND c.created_at >= (${filter.from}::date::timestamp AT TIME ZONE ${tz})
@@ -142,8 +142,8 @@ export class AnalyticsService {
     const totals = await this.sales.totals(where);
     const [extra] = await this.prisma.db.$queryRaw<{ avg_bill: string; items_sold: number }[]>`
       SELECT COALESCE(avg(b.total), 0)::numeric(12,2)::text AS avg_bill,
-             COALESCE((SELECT sum(l.quantity) FROM bill_lines l JOIN bills b2 ON b2.id = l.bill_id
-                       WHERE b2.id IN (SELECT b.id FROM bills b WHERE ${where})), 0)::int AS items_sold
+             round(COALESCE((SELECT sum(l.quantity) FROM bill_lines l JOIN bills b2 ON b2.id = l.bill_id
+                       WHERE b2.id IN (SELECT b.id FROM bills b WHERE ${where})), 0)::numeric, 2)::float8 AS items_sold
       FROM bills b WHERE ${where}`;
     return { ...totals, avgBill: extra!.avg_bill, itemsSold: extra!.items_sold };
   }

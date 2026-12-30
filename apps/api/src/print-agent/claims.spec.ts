@@ -137,6 +137,23 @@ describe("cancellations", () => {
     expect(await waiting()).toEqual([]);
   });
 
+  it("are not taken off a second time by a KOT that was sent after them", async () => {
+    const f = await naan(3);
+    await attempt(f.kot, "printed");
+    const slip = await v.take(f, "Naan", 1);
+    await attempt(slip, "printed");
+    await v.admin.query("BEGIN");
+    await v.admin.query("SELECT set_config('app.current_user_id', $1, true)", [v.owner]);
+    await v.admin.query("SELECT fire_round_ticket($1, $2)", [v.biz, f.round.id]);
+    await v.admin.query("COMMIT");
+    const updated = (await v.events(f.orderId)).at(-1)!.id;
+    expect(await waiting()).toEqual([updated]);
+    const { text } = await attempt(updated, "printed");
+    expect(text).toContain("*** UPDATED KOT ***");
+    expect(text).toMatch(/2 +x? *Naan/);
+    expect(text).not.toContain(CANCELLED);
+  });
+
   it("still show if that claim's reply was lost", async () => {
     const f = await naan(3);
     await v.take(f, "Naan", 1);

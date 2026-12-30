@@ -1,4 +1,5 @@
 import type { KotContents, KotLine } from "../kot";
+import { sumQuantity } from "../quantity";
 import { EscPos, toCp437 } from "./bytes";
 import { centre, columnsFor, rule, twoCol, wrap, type PaperWidth } from "./layout";
 import { needsRaster, rasterBytes, withoutDecoration, withoutSymbols, type RasterLine } from "./raster";
@@ -146,6 +147,7 @@ class KotWriter {
     for (const i of items) {
       this.typed(`${i.quantity} x `, i.name, "", { hang: 4 });
       if (i.variant) this.typed("(", i.variant, ")", { margin: 4 });
+      if (i.note) this.typed(">> ", i.note, "", { hang: 3, margin: 4 });
     }
     this.doubleHeight(false);
   }
@@ -153,11 +155,15 @@ class KotWriter {
   private total(items: KotLine[]): void {
     this.p.line();
     this.p.line(rule(this.cols, "-"));
-    this.p.line(twoCol("Items", String(items.reduce((s, i) => s + i.quantity, 0)), this.cols));
+    this.p.line(twoCol("Items", String(sumQuantity(items)), this.cols));
   }
 
   kot(c: KotContents, label: KotLabel, cancelled: KotLine[]): Uint8Array {
     this.header(c);
+    if (c.updated) {
+      this.centred("*** UPDATED KOT ***");
+      this.centred("Use this instead of the earlier one");
+    }
     this.label(label);
     this.p.line();
     this.items(c.items);

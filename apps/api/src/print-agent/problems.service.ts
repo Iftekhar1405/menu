@@ -98,7 +98,8 @@ export class ProblemsService {
     );
     // A bill is on one machine's list only, a KOT on every one's.
     const theirs = machines.flatMap((m) => {
-      const j = byMachine.get(m.id)![0];
+      // The latest, where staff changed the round and sent a second KOT.
+      const j = byMachine.get(m.id)!.at(-1);
       return j ? [{ id: m.id, j }] : [];
     });
     const eventId = theirs[0]?.j.eventId;

@@ -103,7 +103,7 @@ export class JobsService {
     }
 
     const label = open ? (open.label as KotLabel) : labelFor(job.receipts);
-    const voids = round.flatMap((j) => (j.ticket.type === "void" ? [{ j, contents: j.ticket.contents }] : []));
+    const voids = round.flatMap((j) => (j.ticket.type === "void" && j.kotId === job.eventId ? [{ j, contents: j.ticket.contents }] : []));
     let paper: KotPaper;
     if (job.ticket.type === "bill") {
       // As it stands now: the bill follows its order until the table is done.

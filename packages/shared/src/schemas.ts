@@ -14,6 +14,7 @@ import {
   SHEET_SIZES,
   SHEET_STYLES,
 } from "./qr-sheet";
+import { quantitySchema } from "./quantity";
 import { THEME_LAYOUTS } from "./theme-tokens";
 
 /**
@@ -144,7 +145,8 @@ export const cancelOrderSchema = z
       .array(
         z.object({
           orderItemId: z.string().uuid(),
-          quantity: z.number().int().min(1).max(99),
+          // Staff may have set a part quantity; it has to be cancellable.
+          quantity: quantitySchema,
         }),
       )
       .min(1)

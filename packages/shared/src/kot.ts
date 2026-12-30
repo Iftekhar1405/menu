@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { roundQuantity } from "./quantity";
 
 /**
  * What a kitchen ticket says, frozen when it fires.
@@ -9,9 +10,11 @@ import { z } from "zod";
  * kitchen. No prices, because the kitchen sees none anywhere.
  */
 const kotLineSchema = z.object({
-  quantity: z.number().int().positive(),
+  quantity: z.number().positive(),
   name: z.string(),
   variant: z.string().nullable(),
+  /** Absent on tickets from before lines had notes. */
+  note: z.string().nullish(),
 });
 
 const kotContentsSchema = z.object({
@@ -23,6 +26,8 @@ const kotContentsSchema = z.object({
   note: z.string().nullable(),
   at: z.string(),
   items: z.array(kotLineSchema).min(1),
+  /** The round as staff have since changed it, in place of an earlier KOT. */
+  updated: z.boolean().optional(),
 });
 
 export type KotLine = z.infer<typeof kotLineSchema>;
@@ -82,13 +87,13 @@ export function applyVoids(
       if (left === 0) break;
       if (!same(item, gone)) continue;
       const taken = Math.min(left, item.quantity);
-      item.quantity -= taken;
-      left -= taken;
+      item.quantity = roundQuantity(item.quantity - taken);
+      left = roundQuantity(left - taken);
     }
-    const taken = gone.quantity - left;
+    const taken = roundQuantity(gone.quantity - left);
     if (taken === 0) continue;
     const listed = cancelled.find((c) => same(c, gone));
-    if (listed) listed.quantity += taken;
+    if (listed) listed.quantity = roundQuantity(listed.quantity + taken);
     else cancelled.push({ ...gone, quantity: taken });
   }
 

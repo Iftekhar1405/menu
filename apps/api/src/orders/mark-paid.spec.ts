@@ -1,7 +1,9 @@
 import { ConflictException, NotFoundException } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { describe, expect, it, vi } from "vitest";
 import { OrdersService } from "./orders.service";
 
+const money = (n: string) => new Prisma.Decimal(n);
 type FakeOrder = { id: string; status: string; completedAt: Date | null; tableId: string };
 
 /** `reread` is what a second read returns — the order as it stands once the lock is held. */
@@ -32,8 +34,8 @@ function setup(order: FakeOrder | null, updatedCount = 1, reread?: FakeOrder) {
       }),
       findFirstOrThrow: vi.fn(async () => ({
         id: "b", billNumber: 1, tableLabel: "1", issuedAt: new Date(), currency: "INR", taxLabel: "GST",
-        pricesIncludeTax: true, businessSnapshot: {}, receiptFooter: null, subtotal: "100", taxTotal: "5",
-        serviceCharge: "0", serviceChargeRate: "0", roundOff: "0", total: "105", lines: [],
+        pricesIncludeTax: true, businessSnapshot: {}, receiptFooter: null, subtotal: money("100"), taxTotal: money("5"),
+        serviceCharge: money("0"), serviceChargeRate: "0", roundOff: money("0"), total: money("105"), lines: [],
         paymentMode: "upi", paidAt: new Date(),
       })),
     },

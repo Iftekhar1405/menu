@@ -13,7 +13,13 @@ import { cleanPgMessage } from "../common/pg-message";
 import { NotificationsService } from "../notifications/notifications.service";
 import type { CancelledLine, PlacedOrder } from "../notifications/events";
 import { KITCHEN_BOARD } from "../notifications/visibility";
-import type { AccessRole, CancelOrderInput, PaymentMode } from "@menu/shared";
+import type {
+  AccessRole,
+  CancelOrderInput,
+  EditOrderItemInput,
+  PaymentMode,
+  StaffOrderInput,
+} from "@menu/shared";
 import { shapeBill } from "../billing/billing.service";
 import {
   ALLOWED_TRANSITIONS,
@@ -27,6 +33,8 @@ export interface PlaceLine {
   itemId: string;
   variantId?: string | null;
   quantity: number;
+  /** Staff only: the diner's route does not take one. */
+  note?: string | null;
 }
 
 /** What `cancel_table_order` hands back, in the one round trip. */
@@ -111,6 +119,7 @@ export class OrdersService {
         itemId: l.itemId,
         variantId: l.variantId ?? null,
         quantity: l.quantity,
+        note: l.note ?? null,
       })),
     );
     try {
@@ -462,7 +471,7 @@ export class OrdersService {
    * order" notification is sent to tell them of their own order. One
    * transaction, so there is never a round placed and not accepted.
    */
-  async placeByStaff(userId: string, businessId: string, tableId: string, lines: PlaceLine[]) {
+  async placeByStaff(userId: string, businessId: string, tableId: string, input: StaffOrderInput) {
     await this.businesses.assertOwns(userId, businessId);
     const table = await this.prisma.db.table.findFirst({
       where: { id: tableId, businessId },
@@ -470,7 +479,7 @@ export class OrdersService {
     });
     if (!table) throw new NotFoundException("Table not found");
 
-    const order = await this.insertRound(this.prisma.db, businessId, tableId, lines);
+    const order = await this.insertRound(this.prisma.db, businessId, tableId, input.items);
     if (!order) throw new ConflictException("That order did not go through. Try again.");
 
     // The newest is ours: placing it took the table's lock, held until commit.
@@ -479,7 +488,232 @@ export class OrdersService {
       orderBy: { seq: "desc" },
       select: { id: true },
     });
-    return this.setRoundStatus(userId, businessId, order.id, round.id, "accepted");
+    // Before it is accepted, because that is what writes the KOT.
+    if (input.note) {
+      await this.prisma.db.order.update({ where: { id: order.id }, data: { note: input.note } });
+    }
+    if (input.printKot) {
+      return this.setRoundStatus(userId, businessId, order.id, round.id, "accepted");
+    }
+    await this.prisma.db.orderRound.update({ where: { id: round.id }, data: { kotState: "skipped" } });
+    return this.withoutPaper(() =>
+      this.setRoundStatus(userId, businessId, order.id, round.id, "accepted"),
+    );
+  }
+
+  /** Runs a move with the ticket it would have printed left out of its event. */
+  private async withoutPaper<T>(move: () => Promise<T>): Promise<T> {
+    await this.prisma.db.$executeRaw`SELECT set_config('app.skip_kitchen_paper', 'on', true)`;
+    const moved = await move();
+    await this.prisma.db.$executeRaw`SELECT set_config('app.skip_kitchen_paper', '', true)`;
+    return moved;
+  }
+
+  // ── Staff changing an order already placed ───────────────────────────────
+
+  /** One line of an order that can still be changed, read under the table's lock. */
+  private async lineToChange(userId: string, businessId: string, orderId: string, itemId: string) {
+    await this.businesses.assertOwns(userId, businessId);
+    await this.lockTable(businessId, orderId);
+    const line = await this.prisma.db.orderItem.findFirst({
+      where: { id: itemId, orderId, businessId },
+      include: { round: true, order: { select: { status: true, tableId: true } } },
+    });
+    if (!line) throw new NotFoundException("That dish is no longer on the order");
+    this.assertUnsettled(line.order.status);
+    if (line.round.status === "cancelled") {
+      throw new ConflictException("That round was cancelled and cannot be changed");
+    }
+    return line;
+  }
+
+  /** Served and unpaid can still be put right. Paid cannot: the money is in. */
+  private assertUnsettled(status: OrderStatus): void {
+    if (status === "paid" || status === "cancelled") {
+      throw new ConflictException(`This order is ${status} and cannot be changed`);
+    }
+  }
+
+  /**
+   * Changes a line's quantity, price or note.
+   *
+   * The one place a price comes from a person and not from the menu: the
+   * owner's own, on their own order, and logged with who and from what.
+   */
+  async editItem(
+    userId: string,
+    businessId: string,
+    orderId: string,
+    itemId: string,
+    change: EditOrderItemInput,
+  ) {
+    const line = await this.lineToChange(userId, businessId, orderId, itemId);
+    const note = change.note === undefined ? undefined : change.note || null;
+    const quantity =
+      change.quantity !== undefined && change.quantity !== line.quantity ? change.quantity : undefined;
+    const unitPrice =
+      change.unitPrice !== undefined && change.unitPrice !== Number(line.unitPrice)
+        ? change.unitPrice
+        : undefined;
+    const noted = note !== undefined && note !== line.note;
+    if (quantity === undefined && unitPrice === undefined && !noted) {
+      return this.orderForBoard(businessId, orderId, "owner");
+    }
+
+    await this.prisma.db.orderItem.update({
+      where: { id: itemId },
+      data: { quantity, unitPrice, note },
+    });
+    if (quantity !== undefined || unitPrice !== undefined) {
+      // The database's clock, which is the one the bill's own time is from.
+      await this.prisma.db.$executeRaw`
+        UPDATE order_items SET changed_at = clock_timestamp() WHERE id = ${itemId}::uuid`;
+    }
+    if (quantity !== undefined || noted) await this.outdateKot(line.round);
+
+    await this.prisma.db.orderEvent.create({
+      data: {
+        orderId,
+        businessId,
+        roundId: line.roundId,
+        kind: "item.changed",
+        actorId: userId,
+        data: {
+          name: line.nameSnapshot,
+          variant: line.variantSnapshot,
+          ...(quantity !== undefined && { quantity: { from: line.quantity, to: quantity } }),
+          // Under a key stripPrices knows: the kitchen reads this log too.
+          ...(unitPrice !== undefined && {
+            price: { from: line.unitPrice.toFixed(2), to: unitPrice.toFixed(2) },
+          }),
+          ...(noted && { note }),
+        },
+      },
+    });
+    await this.announceMove(businessId, line.order.tableId, false);
+    return this.orderForBoard(businessId, orderId, "owner");
+  }
+
+  /** The kitchen is holding a KOT that no longer says what is wanted. */
+  private async outdateKot(round: { id: string; status: OrderStatus; kotState: string }) {
+    if (round.kotState !== "sent" || !KITCHEN_BOARD.includes(round.status)) return;
+    await this.prisma.db.orderRound.update({ where: { id: round.id }, data: { kotState: "changed" } });
+  }
+
+  /** Takes one line off an order, and tells the kitchen on paper if asked to. */
+  async removeItem(
+    userId: string,
+    businessId: string,
+    orderId: string,
+    itemId: string,
+    printKot: boolean,
+  ) {
+    const line = await this.lineToChange(userId, businessId, orderId, itemId);
+    const live = OPEN_STATUSES.includes(line.round.status);
+    const left = await this.prisma.db.orderItem.findMany({
+      where: { orderId, id: { not: itemId }, round: { status: { not: "cancelled" } } },
+      select: { roundId: true },
+    });
+    if (left.length === 0 && line.order.status === "completed") {
+      throw new ConflictException("This is the only dish on a served order, so it cannot be removed");
+    }
+
+    const { id: entry } = await this.prisma.db.orderItemCancellation.create({
+      data: {
+        businessId,
+        orderId,
+        quantity: line.quantity,
+        nameSnapshot: line.nameSnapshot,
+        variantSnapshot: line.variantSnapshot,
+        unitPrice: line.unitPrice,
+        reason: "other",
+        remark: "Removed by staff",
+        cancelledBy: "staff",
+      },
+    });
+    // The bill reads this, for a line that is no longer there to say so itself.
+    await this.prisma.db.$executeRaw`
+      UPDATE order_item_cancellations SET created_at = clock_timestamp()
+       WHERE id = ${entry}::uuid`;
+
+    const paper = printKot && KITCHEN_BOARD.includes(line.round.status);
+    if (paper) {
+      const gone = JSON.stringify([
+        {
+          quantity: line.quantity,
+          name: line.nameSnapshot,
+          variant: line.variantSnapshot,
+          note: line.note,
+        },
+      ]);
+      await this.prisma.db.$queryRaw`
+        SELECT fire_round_ticket(${businessId}::uuid, ${line.roundId}::uuid, ${gone}::jsonb)`;
+    }
+    await this.prisma.db.orderItem.delete({ where: { id: itemId } });
+
+    // A round with nothing left in it is cancelled, as when a diner empties one.
+    if (live && !left.some((i) => i.roundId === line.roundId)) {
+      await this.prisma.db.orderRound.update({
+        where: { id: line.roundId },
+        data: { status: "cancelled", completedAt: new Date() },
+      });
+    }
+    await this.announceMove(businessId, line.order.tableId, paper);
+    return this.orderForBoard(businessId, orderId, "owner");
+  }
+
+  async setNote(userId: string, businessId: string, orderId: string, note: string | null) {
+    await this.businesses.assertOwns(userId, businessId);
+    await this.lockTable(businessId, orderId);
+    const order = await this.prisma.db.order.findFirst({
+      where: { id: orderId, businessId },
+      select: { status: true, note: true, rounds: true },
+    });
+    if (!order) throw new NotFoundException("Order not found");
+    this.assertUnsettled(order.status);
+    if ((note || null) !== order.note) {
+      await this.prisma.db.order.update({ where: { id: orderId }, data: { note: note || null } });
+      for (const round of order.rounds) await this.outdateKot(round);
+    }
+    return this.orderForBoard(businessId, orderId, "owner");
+  }
+
+  async printKot(userId: string, businessId: string, orderId: string, roundId: string) {
+    await this.businesses.assertOwns(userId, businessId);
+    await this.lockTable(businessId, orderId);
+    const round = await this.prisma.db.orderRound.findFirst({
+      where: { id: roundId, orderId, businessId },
+      select: { status: true },
+    });
+    if (!round) throw new NotFoundException("Round not found");
+    if (!KITCHEN_BOARD.includes(round.status)) {
+      throw new ConflictException("The kitchen is not working on that round");
+    }
+    await this.prisma.db.$queryRaw`
+      SELECT fire_round_ticket(${businessId}::uuid, ${roundId}::uuid)`;
+    await this.prisma.db.orderRound.update({ where: { id: roundId }, data: { kotState: "sent" } });
+    await this.tenant.afterCommit(() => this.notifications.announceReachedKitchen(businessId));
+    return this.orderForBoard(businessId, orderId, "owner");
+  }
+
+  /**
+   * Served and paid at once, which is what closing a table means at a till.
+   *
+   * Both or neither: they share the request's transaction, so a table is
+   * never left served with nobody told that the money was not recorded.
+   */
+  async closeAndPay(userId: string, businessId: string, orderId: string, mode: PaymentMode) {
+    await this.businesses.assertOwns(userId, businessId);
+    await this.lockTable(businessId, orderId);
+    const order = await this.prisma.db.order.findFirst({
+      where: { id: orderId, businessId },
+      select: { status: true },
+    });
+    if (!order) throw new NotFoundException("Order not found");
+    if (OPEN_STATUSES.includes(order.status)) {
+      await this.setStatus(userId, businessId, orderId, "completed");
+    }
+    return this.markPaid(userId, businessId, orderId, mode);
   }
 
   /**
@@ -502,6 +736,7 @@ export class OrdersService {
     businessId: string,
     orderId: string,
     next: OrderStatus,
+    printKot = true,
   ) {
     const { role } = await this.businesses.assertAccess(userId, businessId, {
       allow: ["owner", "kitchen"],
@@ -565,7 +800,7 @@ export class OrdersService {
     // filter above has settled the first for every round this touches, and
     // the second asks only about `next` and the person, neither of which
     // varies from one round to the next.
-    const { count } = await this.prisma.db.orderRound.updateMany({
+    const move = () => this.prisma.db.orderRound.updateMany({
       where: { orderId, businessId, status: { in: movable } },
       data: {
         status: next,
@@ -580,6 +815,8 @@ export class OrdersService {
           next === "completed" || next === "cancelled" ? new Date() : undefined,
       },
     });
+
+    const { count } = await (printKot ? move() : this.withoutPaper(move));
 
     // Nothing moved, so no trigger fired, so the order's status is wherever it
     // already was — and the caller would otherwise be told 200, which is

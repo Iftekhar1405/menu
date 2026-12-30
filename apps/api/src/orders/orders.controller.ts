@@ -14,9 +14,15 @@ import {
 import { z } from "zod";
 import {
   cancelOrderSchema,
+  editOrderItemSchema,
   markPaidSchema,
+  orderNoteSchema,
+  printKotSchema,
+  staffOrderSchema,
   type CancelOrderInput,
+  type EditOrderItemInput,
   type MarkPaidInput,
+  type StaffOrderInput,
 } from "@menu/shared";
 import type { RequestUser } from "../auth/jwt.strategy";
 import { CurrentUser, Public } from "../common/decorators";
@@ -51,6 +57,9 @@ const placeSchema = z.object({
 const statusSchema = z.object({
   status: z.enum(ORDER_STATUSES),
 });
+
+/** Cancelling tells the kitchen on paper unless staff said not to. */
+const orderStatusSchema = statusSchema.extend({ printKot: z.boolean().default(true) });
 
 const runningSchema = z.object({ running: z.boolean() });
 
@@ -196,9 +205,63 @@ export class OrdersController {
     @CurrentUser() user: RequestUser,
     @Param("bid") bid: string,
     @Param("id") id: string,
-    @Body(new ZodBody(statusSchema)) body: z.infer<typeof statusSchema>,
+    @Body(new ZodBody(orderStatusSchema)) body: z.infer<typeof orderStatusSchema>,
   ) {
-    return this.orders.setStatus(user.id, bid, id, body.status);
+    return this.orders.setStatus(user.id, bid, id, body.status, body.printKot);
+  }
+
+  /** The table is done: served and paid in one go. */
+  @Post(":id/close")
+  close(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodBody(markPaidSchema)) body: MarkPaidInput,
+  ) {
+    return this.orders.closeAndPay(user.id, bid, id, body.mode);
+  }
+
+  @Patch(":id/note")
+  setNote(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodBody(orderNoteSchema)) body: z.infer<typeof orderNoteSchema>,
+  ) {
+    return this.orders.setNote(user.id, bid, id, body.note);
+  }
+
+  @Patch(":id/items/:iid")
+  editItem(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("iid", ParseUUIDPipe) iid: string,
+    @Body(new ZodBody(editOrderItemSchema)) body: EditOrderItemInput,
+  ) {
+    return this.orders.editItem(user.id, bid, id, iid, body);
+  }
+
+  @Post(":id/items/:iid/remove")
+  removeItem(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("iid", ParseUUIDPipe) iid: string,
+    @Body(new ZodBody(printKotSchema)) body: z.infer<typeof printKotSchema>,
+  ) {
+    return this.orders.removeItem(user.id, bid, id, iid, body.printKot);
+  }
+
+  /** A KOT of the round as it stands: one that was skipped, or has changed since. */
+  @Post(":id/rounds/:rid/kot")
+  printKot(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("rid", ParseUUIDPipe) rid: string,
+  ) {
+    return this.orders.printKot(user.id, bid, id, rid);
   }
 
   /**
@@ -257,8 +320,8 @@ export class StaffOrderController {
     @CurrentUser() user: RequestUser,
     @Param("bid") bid: string,
     @Param("tid", ParseUUIDPipe) tid: string,
-    @Body(new ZodBody(placeSchema)) body: z.infer<typeof placeSchema>,
+    @Body(new ZodBody(staffOrderSchema)) body: StaffOrderInput,
   ) {
-    return this.orders.placeByStaff(user.id, bid, tid, body.items);
+    return this.orders.placeByStaff(user.id, bid, tid, body);
   }
 }
