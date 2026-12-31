@@ -1,6 +1,8 @@
 "use client";
 
 import { PAYMENT_MODES, PAYMENT_MODE_LABEL, formatMoney, type PaymentMode } from "@menu/shared";
+import { usePrintPref } from "@/lib/print-pref";
+import { PrintTick } from "@/components/print-tick";
 import { Button, Sheet, SheetGrabber } from "@/components/ui";
 
 /**
@@ -23,9 +25,10 @@ export function PaySheet({
   busy: boolean;
   /** The mode already recorded, when correcting. */
   current?: PaymentMode | null;
-  onPick: (mode: PaymentMode) => void;
+  onPick: (mode: PaymentMode, printBill: boolean) => void;
   onClose: () => void;
 }) {
+  const [print, setPrint] = usePrintPref("bill");
   return (
     <Sheet label={title} onClose={onClose}>
       <SheetGrabber />
@@ -34,14 +37,16 @@ export function PaySheet({
         {total !== null && (
           <p className="tnum mt-1 text-[28px] font-semibold tracking-tight">{formatMoney(total, currency)}</p>
         )}
-        <div className="mt-5 grid grid-cols-2 gap-3">
+        {/* Correcting how an old bill was paid is not a moment for paper. */}
+        {!current && <PrintTick className="mt-2" label="Print bill" checked={print} onChange={setPrint} />}
+        <div className="mt-3 grid grid-cols-2 gap-3">
           {PAYMENT_MODES.map((mode) => (
             <Button
               key={mode}
               variant={current === mode ? "primary" : "secondary"}
               className="h-16 text-[16px]"
               disabled={busy}
-              onClick={() => onPick(mode)}
+              onClick={() => onPick(mode, !current && print)}
             >
               {PAYMENT_MODE_LABEL[mode]}
             </Button>

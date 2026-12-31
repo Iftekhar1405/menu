@@ -82,6 +82,10 @@ test("served → paid by UPI → Sales → export → Insights", async ({ page, 
   await page.getByRole("button", { name: "Start" }).click();
   await page.getByRole("button", { name: "Ready" }).click();
   await page.getByRole("button", { name: "Served" }).click();
+  // The last step asks what closing a table asks, and offers the bill.
+  await expect(page.getByRole("dialog").getByLabel("Print bill")).toBeChecked();
+  await page.getByRole("dialog").getByLabel("Print bill").uncheck();
+  await page.getByRole("button", { name: "Served, pay later" }).click();
 
   const collect = page.locator("section", { has: page.getByRole("heading", { name: "To collect" }) });
   await expect(collect.getByText("Table E2E 1")).toBeVisible({ timeout: 15_000 });

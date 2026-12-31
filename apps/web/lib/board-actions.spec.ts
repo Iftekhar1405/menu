@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { columnsFor, showsMoney } from "./board-actions";
+import { columnsFor, finishesOrder, showsMoney } from "./board-actions";
+
+describe("the move that closes an order", () => {
+  const rounds = (...s: ("placed" | "ready" | "completed" | "cancelled")[]) =>
+    s.map((status, i) => ({ id: String(i), status }));
+
+  it("is serving the only round, or the last one still live", () => {
+    expect(finishesOrder(rounds("ready"), "0", "completed")).toBe(true);
+    expect(finishesOrder(rounds("completed", "cancelled", "ready"), "2", "completed")).toBe(true);
+  });
+
+  it("is not serving one round of several, nor any other step", () => {
+    expect(finishesOrder(rounds("ready", "placed"), "0", "completed")).toBe(false);
+    expect(finishesOrder(rounds("ready", "ready"), "0", "completed")).toBe(false);
+    expect(finishesOrder(rounds("placed"), "0", "accepted")).toBe(false);
+  });
+});
 
 describe("board actions by role", () => {
   it("starts the kitchen's board at Accepted, not New", () => {

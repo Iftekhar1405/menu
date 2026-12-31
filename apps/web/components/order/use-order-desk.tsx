@@ -5,6 +5,7 @@ import type { EditOrderItemInput, OrderStatus, ParcelCustomer, PaymentMode } fro
 import { ApiError, api } from "@/lib/api-client";
 import type { Freshness } from "@/lib/freshness";
 import type { useBill } from "@/lib/printing/use-bill";
+import { finishesOrder } from "@/lib/board-actions";
 import { isParcel, placeIn } from "@/lib/place";
 import type { Order, OrderLine, OrderRound } from "@/lib/types";
 import { useConfirmTick } from "@/components/confirm";
@@ -175,12 +176,15 @@ export function useOrderDesk({
     );
   }
 
+  /** Serving the last round is closing the table, and asks what closing asks. */
   const moveRound = (order: Order, round: OrderRound, status: OrderStatus) =>
-    during(`${order.id}:${round.id}`, () =>
-      write("move that round", async () =>
-        served(await api.patch<Order>(`${base}/${order.id}/rounds/${round.id}/status`, { status })),
-      ),
-    );
+    finishesOrder(order.rounds, round.id, status)
+      ? closeTable(order)
+      : during(`${order.id}:${round.id}`, () =>
+          write("move that round", async () =>
+            served(await api.patch<Order>(`${base}/${order.id}/rounds/${round.id}/status`, { status })),
+          ),
+        );
 
   const printKot = (order: Order, round: OrderRound) =>
     during(`${order.id}:${round.id}:kot`, () =>

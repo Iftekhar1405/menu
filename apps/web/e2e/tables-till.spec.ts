@@ -253,4 +253,41 @@ test("the order board changes orders in place, and folds", async ({ page }) => {
   await page.getByRole("dialog", { name: "Close table T1" }).getByRole("button", { name: "Card", exact: true }).click();
   await expect(page.getByRole("article")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Earlier today/ })).toBeVisible();
+
+  // ── Serving the last round asks what closing asks ────────────────────────
+  await page.goto("/tables");
+  await page.getByRole("button", { name: "Add order for table T1" }).click();
+  await page.getByRole("button", { name: "Add Dal Fry" }).click();
+  await page.getByRole("button", { name: /^Place order/ }).click();
+  await page.goto("/orders");
+  for (const step of ["Start", "Ready", "Served"]) {
+    await page.getByRole("article").getByRole("button", { name: step, exact: true }).click();
+  }
+  const last = page.getByRole("dialog", { name: "Close table T1" });
+  await expect(last.getByLabel("Print bill")).toBeChecked();
+  await shot(page, "88-serve-last");
+  await last.getByLabel("Print bill").uncheck();
+  await last.getByRole("button", { name: "Served, pay later" }).click();
+  await expect(page.getByRole("heading", { name: /To collect/ })).toBeVisible();
+
+  // ── Marked paid from Sales: the same tick, and the bill once it is saved ─
+  await page.goto("/sales");
+  await page.getByRole("button", { name: /Unpaid/ }).filter({ hasText: "T1" }).click();
+  await page.getByRole("button", { name: "Mark paid" }).click();
+  const pay = page.getByRole("dialog", { name: /^Mark bill #\d+ paid$/ });
+  await expect(pay.getByLabel("Print bill")).not.toBeChecked();
+  await pay.getByLabel("Print bill").check();
+  await shot(page, "89-sales-pay");
+  // No printer in this shop, so its bill is a file.
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    pay.getByRole("button", { name: "Cash", exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("bill-table-T1.pdf");
+  await expect(page.getByText("Paid · Cash")).toBeVisible();
+
+  // Correcting how it was paid is not a moment for paper.
+  await page.getByRole("button", { name: /Paid · Cash/ }).click();
+  await page.getByRole("button", { name: "Change mode" }).click();
+  await expect(page.getByRole("dialog", { name: "Change payment mode" }).getByLabel("Print bill")).toHaveCount(0);
 });

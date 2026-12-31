@@ -6,7 +6,9 @@ import { api, downloadFile } from "@/lib/api-client";
 import { placeIn } from "@/lib/place";
 import { billNotice } from "./bill";
 
-type Billed = Parameters<typeof placeIn>[0] & { id: string };
+/** `called` is for a page that knows the bill and not the order behind it. */
+type Billed = { id: string } & (Parameters<typeof placeIn>[0] | { called: string });
+const nameOf = (order: Billed) => ("called" in order ? order.called : placeIn(order));
 
 /** An order's bill: on the shop's printer if it can be, as a PDF if not. */
 export function useBill(businessId: string | undefined) {
@@ -24,9 +26,9 @@ export function useBill(businessId: string | undefined) {
       try {
         // Idempotent, and brings the bill up to date with the order.
         await api.post(path);
-        await downloadFile(`${path}/pdf?format=${format}`, `${format}-${placeIn(order).replace(/[^\w-]+/g, "-")}.pdf`);
+        await downloadFile(`${path}/pdf?format=${format}`, `${format}-${nameOf(order).replace(/[^\w-]+/g, "-")}.pdf`);
       } catch {
-        setNotice(`Could not get the bill for ${placeIn(order)}. Try again.`);
+        setNotice(`Could not get the bill for ${nameOf(order)}. Try again.`);
       }
     },
     [businessId],
@@ -37,7 +39,7 @@ export function useBill(businessId: string | undefined) {
       const sent = await api
         .post<BillPrintResult>(`/businesses/${businessId}/orders/${order.id}/bill/print`)
         .catch(() => null);
-      if (sent) setNotice(billNotice(placeIn(order), sent));
+      if (sent) setNotice(billNotice(nameOf(order), sent));
       if (!sent || sent.sentTo === null) await pdf(order);
     },
     [businessId, pdf],

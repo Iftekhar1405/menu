@@ -1,8 +1,9 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { placeName, PAYMENT_MODE_LABEL, formatMoney, timezoneFor } from "@menu/shared";
+import { PARCEL_LABEL, placeName, PAYMENT_MODE_LABEL, formatMoney, timezoneFor } from "@menu/shared";
 import { api } from "@/lib/api-client";
+import { useBill } from "@/lib/printing/use-bill";
 import { useSession } from "@/components/session";
 import { Button, Empty, cx } from "@/components/ui";
 import { FilterBar } from "@/components/sales/filter-bar";
@@ -31,6 +32,7 @@ function Sales() {
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState<BillRow | null>(null);
   const [exporting, setExporting] = useState(false);
+  const bill = useBill(current?.id);
   const lookups = useSalesLookups(current?.id);
 
   const load = useCallback(async () => {
@@ -119,8 +121,22 @@ function Sales() {
 
       {open && (
         <BillSheet businessId={current.id} currency={current.currency} row={open}
-          onClose={() => setOpen(null)} onChanged={() => { setOpen(null); void load(); }} />
+          onClose={() => setOpen(null)} onChanged={() => { setOpen(null); void load(); }}
+          onPrint={(row) => void bill.print({
+            id: row.orderId,
+            called: row.tableLabel === PARCEL_LABEL ? `parcel bill #${row.billNumber}` : `table ${row.tableLabel}`,
+          })} />
       )}
+      <div
+        role="status"
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] z-50 flex justify-center px-5 lg:bottom-6"
+      >
+        {bill.notice && (
+          <p className="animate-fade-in max-w-[440px] rounded-2xl border border-line bg-surface px-4 py-3 text-[14px] text-ink shadow-lift">
+            {bill.notice}
+          </p>
+        )}
+      </div>
       {exporting && totals && (
         <ExportDialog businessId={current.id} businessName={current.name} filter={filter} query={query}
           billCount={totals.count} onClose={() => setExporting(false)} />

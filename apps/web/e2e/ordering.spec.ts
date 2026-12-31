@@ -182,6 +182,7 @@ test("a diner orders from a table and staff work it through", async ({ page, con
   // Settling the table is the one whole-order act left on the card: it
   // finishes every round still live on it, and bills them together.
   await page.getByRole("button", { name: "Serve all" }).click();
+  await page.getByRole("button", { name: "Served, pay later" }).click();
 
   // Completing frees the table, but it does not wipe the diner's screen.
   // get_table_order deliberately keeps handing back an order for two hours

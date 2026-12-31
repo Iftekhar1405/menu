@@ -20,6 +20,7 @@ import { OrderTimeline } from "@/components/order/timeline";
 import {
   columnFor,
   columnsFor,
+  finishesOrder,
   nextActionFor,
   showsMoney,
   statusLabel,
@@ -222,58 +223,6 @@ export default function OrdersPage() {
   if (!current) return null;
 
   /**
-   * Bills a table that the write before it has just closed.
-   *
-   * Strictly after that write, and only if it succeeded. A bill posted first
-   * is a silent money bug in both directions: if the status write then fails
-   * the table stays open with a bill frozen against it, and `generate_bill`
-   * hands that same bill back unchanged forever.
-   *
-   * Posted after, the worst case is a closed table whose bill has not been
-   * generated yet, and generating is idempotent. That is why a failure here
-   * is swallowed rather than surfaced.
-   */
-  async function billIfClosed(order: Order, status: Status) {
-    if (!current || status !== "completed") return;
-    await api
-      .post(`/businesses/${current.id}/orders/${order.id}/bill`)
-      .catch(() => undefined);
-  }
-
-  /**
-   * Serves the table: finishes everything still live on it.
-   * The API moves every live round, so a round left behind can no longer hold
-   * the table open through the derivation.
-   *
-   * Marking an order served also bills it — after the write that closes it,
-   * never before; see billIfClosed.
-   */
-  async function serveAll(order: Order) {
-    if (!current) return;
-
-    setBusy(busyKey(order.id));
-
-    // From here until the write settles, no polled answer is trusted — see
-    // lib/freshness.ts.
-    const written = fresh.current.mutating();
-
-    // Optimistic: "Served" should clear the table now, not after a round trip.
-    setOrders((prev) => prev.filter((o) => o.id !== order.id));
-
-    try {
-      await api.patch(`/businesses/${current.id}/orders/${order.id}/status`, { status: "completed" });
-      await billIfClosed(order, "completed");
-    } catch {
-      // Swallowed on purpose: the reload below corrects an optimistic move
-      // the server refused.
-    } finally {
-      written();
-      setBusy(null);
-      await load();
-    }
-  }
-
-  /**
    * Moves one round along, leaving its siblings where they are.
    *
    * The order's own status is not sent: the database derives it from every
@@ -283,6 +232,8 @@ export default function OrdersPage() {
    */
   async function advanceRound(order: Order, round: OrderRound, status: Status) {
     if (!current) return;
+    // The last one closes the table: how it was paid, and whether to print.
+    if (finishesOrder(order.rounds, round.id, status)) return desk.closeTable(order);
 
     setBusy(busyKey(order.id, round.id));
     const written = fresh.current.mutating();
@@ -292,20 +243,13 @@ export default function OrdersPage() {
     );
     const derived = deriveOrderStatus(rounds.map((r) => r.status));
 
-    setOrders((prev) =>
-      derived === "completed" || derived === "cancelled"
-        ? prev.filter((o) => o.id !== order.id)
-        : prev.map((o) => (o.id === order.id ? { ...o, rounds, status: derived } : o)),
-    );
+    setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, rounds, status: derived } : o)));
 
     try {
       await api.patch(
         `/businesses/${current.id}/orders/${order.id}/rounds/${round.id}/status`,
         { status },
       );
-      // Serving the last live round closes the table, so this is the same
-      // billing moment closeOrder has — strictly after the write.
-      await billIfClosed(order, derived);
     } catch {
       // Swallowed on purpose: a refused move is corrected by the reload.
     } finally {
@@ -448,7 +392,7 @@ export default function OrdersPage() {
                           onAdvanceRound={(round, status) =>
                             void advanceRound(order, round, status)
                           }
-                          onServeAll={() => void serveAll(order)}
+                          onServeAll={() => void desk.closeTable(order)}
                           desk={role === "owner" ? desk : null}
                           folded={folded.has(order.id)}
                           onFold={() => fold(order.id)}

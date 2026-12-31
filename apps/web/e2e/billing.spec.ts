@@ -107,6 +107,7 @@ test("a diner is billed, can decline the service charge, and can rate the meal",
   await page.getByRole("button", { name: "Start" }).click();
   await page.getByRole("button", { name: "Ready" }).click();
   await page.getByRole("button", { name: "Served" }).click();
+  await page.getByRole("button", { name: "Served, pay later" }).click();
 
   // ── The bill ─────────────────────────────────────────────────────────────
   await expect(diner.getByRole("heading", { name: "Your bill" })).toBeVisible({

@@ -26,12 +26,15 @@ export function BillSheet({
   row,
   onClose,
   onChanged,
+  onPrint,
 }: {
   businessId: string;
   currency: string;
   row: BillRow;
   onClose: () => void;
   onChanged: () => void;
+  /** Asked for as it was marked paid, and only once that is saved. */
+  onPrint: (row: BillRow) => void;
 }) {
   const [bill, setBill] = useState<FullBill | null>(null);
   const [paying, setPaying] = useState(false);
@@ -42,7 +45,7 @@ export function BillSheet({
     void api.get<FullBill>(`/businesses/${businessId}/orders/${row.orderId}/bill`).then(setBill);
   }, [businessId, row.orderId]);
 
-  async function pick(mode: PaymentMode) {
+  async function pick(mode: PaymentMode, print: boolean) {
     setBusy(true);
     setError(null);
     try {
@@ -53,6 +56,7 @@ export function BillSheet({
       }
       setPaying(false);
       onChanged();
+      if (print) onPrint(row);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save");
     } finally {
@@ -117,7 +121,7 @@ export function BillSheet({
           currency={currency}
           busy={busy}
           current={row.paymentMode}
-          onPick={(m) => void pick(m)}
+          onPick={(m, print) => void pick(m, print)}
           onClose={() => setPaying(false)}
         />
       )}

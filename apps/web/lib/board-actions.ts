@@ -117,6 +117,23 @@ export function columnFor(
   return COLUMNS.some((c) => c.status === status) ? status : null;
 }
 
+/**
+ * Whether this move is the order's last, after which nothing on it is live.
+ *
+ * It is where the owner is asked about payment and paper, so it goes through
+ * the closing dialog and is never made straight from the button.
+ */
+export function finishesOrder(
+  rounds: { id: string; status: OrderStatus }[],
+  roundId: string,
+  next: OrderStatus,
+): boolean {
+  return (
+    next === "completed" &&
+    deriveOrderStatus(rounds.map((r) => (r.id === roundId ? next : r.status))) === "completed"
+  );
+}
+
 /** Belt to the API's braces: it already omits every price for kitchen. */
 export function showsMoney(role: AccessRole): boolean {
   return role === "owner";
