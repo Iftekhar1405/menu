@@ -7,7 +7,7 @@
  * phone and the owner's board.
  */
 
-import { sumQuantity } from "@menu/shared";
+import { PAYMENT_MODE_LABEL, sumQuantity, type PaymentMode } from "@menu/shared";
 
 export type OrderStatus =
   | "placed"
@@ -31,6 +31,8 @@ export interface OrderEvent {
     quantity?: { from: number; to: number };
     price?: { from: string; to: string };
     note?: string | null;
+    /** How a parcel was paid for. */
+    mode?: PaymentMode;
   } | null;
 }
 
@@ -60,6 +62,12 @@ const LABELS: Record<OrderStatus, string> = {
   cancelled: "Cancelled",
 };
 
+/** Money for a parcel, taken or given back while it was still being made. */
+const PAYMENTS: Record<string, string> = {
+  "payment.taken": "Payment taken",
+  "payment.undone": "Payment undone",
+};
+
 function isStatus(kind: string): kind is OrderStatus {
   return kind in LABELS;
 }
@@ -76,7 +84,7 @@ export function buildTimeline(
   // Anything this version has never heard of is dropped rather than rendered
   // as a blank row. A future event kind must not break a diner's screen.
   const known = ordered.filter(
-    (e) => isStatus(e.kind) || e.kind === "round_added" || e.kind === "item.changed",
+    (e) => isStatus(e.kind) || e.kind === "round_added" || e.kind === "item.changed" || e.kind in PAYMENTS,
   );
 
   const lastStatusId = known.reduce(
@@ -91,7 +99,9 @@ export function buildTimeline(
     const at = new Date(e.at).getTime();
     const label = isStatus(e.kind)
       ? LABELS[e.kind]
-      : e.kind === "item.changed"
+      : e.kind in PAYMENTS
+        ? PAYMENTS[e.kind]!
+        : e.kind === "item.changed"
         ? `${e.data?.name ?? "A dish"} changed`
         : `Round ${e.data?.batch ?? "?"} added`;
 
@@ -104,7 +114,12 @@ export function buildTimeline(
       // so only a status event is ever current.
       state: e.id === lastStatusId ? "current" : "done",
       sincePreviousMs: previousAt === null ? null : at - previousAt,
-      detail: e.kind === "item.changed" ? describeChange(e) : describeRound(e),
+      detail:
+        e.kind === "item.changed"
+          ? describeChange(e)
+          : e.data?.mode
+            ? PAYMENT_MODE_LABEL[e.data.mode]
+            : describeRound(e),
     });
 
     previousAt = at;

@@ -5,6 +5,7 @@ import { PAYMENT_MODE_LABEL, formatMoney, lineAmount, sumQuantity } from "@menu/
 import { api } from "@/lib/api-client";
 import { buildTimeline, type OrderEvent } from "@/lib/order-timeline";
 import type { useBill } from "@/lib/printing/use-bill";
+import { placeOf } from "@/lib/place";
 import type { Order } from "@/lib/types";
 import { OrderTimeline } from "@/components/order/timeline";
 import { Button } from "@/components/ui";
@@ -121,7 +122,7 @@ function ServedOrderRow({
           aria-expanded={openTimeline}
           className="flex min-w-0 flex-1 items-center gap-4 text-left"
         >
-          <span className="text-[14px] font-medium">Table {order.table.label}</span>
+          <span className="text-[14px] font-medium">{placeOf(order)}</span>
           <span className="tnum text-[13px] text-faint">#{order.dailyNumber}</span>
           {order.status === "cancelled" ? (
             <span className="rounded-full bg-[#FDF3F2] px-2 py-0.5 text-[12px] font-medium text-[#8C1D18]">

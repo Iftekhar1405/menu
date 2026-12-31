@@ -1,4 +1,4 @@
-import type { PrintProblem } from "@menu/shared";
+import { placeName, type PrintProblem } from "@menu/shared";
 
 const names = (all: string[]) =>
   all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
@@ -10,7 +10,7 @@ export function problemText(p: PrintProblem): string {
   const how = p.machines.every((m) => m.asked)
     ? `sent again, waiting for ${where}`
     : `not printed on ${where}`;
-  return `${what} · Table ${p.tableLabel} · ${how}`;
+  return `${what} · ${placeName(p.tableLabel)} · ${how}`;
 }
 
 /** What the machines themselves said, if they said anything. */

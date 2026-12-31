@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { placeName } from "@menu/shared";
 import type { PrintProblem, PrintRequestInput } from "@menu/shared";
 import { ApiError } from "@/lib/api-client";
 import { useConfirm } from "@/components/confirm";
@@ -43,7 +44,7 @@ export function ProblemsStrip({
     if (p.type === "void") {
       const ok = await confirm({
         title: "Has the kitchen been told to stop cooking it?",
-        body: `The cancellation for KOT ${p.kotNumber}, table ${p.tableLabel}, did not print.`,
+        body: `The cancellation for KOT ${p.kotNumber}, ${placeName(p.tableLabel)}, did not print.`,
         confirmLabel: "Yes, dismiss",
         cancelLabel: "Not yet",
       });

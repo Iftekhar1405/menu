@@ -18,6 +18,10 @@ import { useOrderDesk } from "@/components/order/use-order-desk";
 import { ProblemsStrip } from "@/components/printing/problems-strip";
 import { TableOrder } from "@/components/tables/table-order";
 import { useTableOrders } from "@/components/tables/use-table-orders";
+import { FloorTabs } from "@/components/parcels/floor-tabs";
+import { ParcelsCard } from "@/components/parcels/parcels-card";
+import { STATUS_LOOK } from "@/components/tables/status-look";
+import { isParcel, placeIn, placeOf } from "@/lib/place";
 import { statusLabel } from "@/lib/board-actions";
 import { useBill } from "@/lib/printing/use-bill";
 import { usePrintProblems } from "@/lib/printing/use-print-problems";
@@ -32,43 +36,6 @@ interface TableRow {
   position: number;
   isActive: boolean;
 }
-
-/**
- * Fill, border and dot per status. Colour is never the only signal: every
- * card also says its status in words.
- */
-const STATUS_LOOK: Record<TableStatus, { label: string; card: string; dot: string }> = {
-  free: {
-    label: "Free",
-    card: "bg-surface border-line text-ink",
-    dot: "bg-[#94a3b8]",
-  },
-  new: {
-    label: "New order",
-    card: "bg-[#ffedd5] border-[#f97316] text-[#7c2d12] dark:bg-[rgba(249,115,22,0.2)] dark:border-[#f97316] dark:text-[#fdba74]",
-    dot: "bg-[#f97316]",
-  },
-  kitchen: {
-    label: "In the kitchen",
-    card: "bg-[#dbeafe] border-[#3b82f6] text-[#1e40af] dark:bg-[rgba(59,130,246,0.18)] dark:border-[#3b82f6] dark:text-[#93c5fd]",
-    dot: "bg-[#3b82f6]",
-  },
-  ready: {
-    label: "Ready",
-    card: "bg-[#d1fae5] border-[#10b981] text-[#065f46] dark:bg-[rgba(16,185,129,0.18)] dark:border-[#10b981] dark:text-[#6ee7b7]",
-    dot: "bg-[#10b981]",
-  },
-  served: {
-    label: "Served, not paid",
-    card: "bg-[#ede9fe] border-[#8b5cf6] text-[#5b21b6] dark:bg-[rgba(139,92,246,0.2)] dark:border-[#8b5cf6] dark:text-[#c4b5fd]",
-    dot: "bg-[#8b5cf6]",
-  },
-  paused: {
-    label: "Paused",
-    card: "bg-raised border-dashed border-line text-muted",
-    dot: "bg-[#64748b]",
-  },
-};
 
 const STATUSES = Object.keys(STATUS_LOOK) as TableStatus[];
 
@@ -91,7 +58,7 @@ export default function TablesPage() {
     style: SheetStyle;
   }>({ paper: "a4", orientation: "portrait", size: "medium", style: "card" });
   const [printing, setPrinting] = useState(false);
-  const [ordering, setOrdering] = useState<TableRow | null>(null);
+  const [ordering, setOrdering] = useState<TableRow | "parcel" | null>(null);
   const [placed, setPlaced] = useState<string | null>(null);
   const [viewing, setViewing] = useState<TableRow | null>(null);
   /** Adding, renaming, pausing and QR cards. Out of the way during service. */
@@ -124,7 +91,7 @@ export default function TablesPage() {
 
   if (!current) return null;
 
-  function takeOrder(table: TableRow) {
+  function takeOrder(table: TableRow | "parcel") {
     setPlaced(null);
     setViewing(null);
     setOrdering(table);
@@ -139,7 +106,7 @@ export default function TablesPage() {
   async function reprint(order: Order, round: OrderRound) {
     const ok = await confirm({
       title: `Print KOT ${round.kotNumber} again?`,
-      body: `Table ${order.table.label}. The copy is marked as a reprint.`,
+      body: `${placeOf(order)}. The copy is marked as a reprint.`,
       confirmLabel: "Print again",
       tone: "normal",
     });
@@ -298,6 +265,8 @@ export default function TablesPage() {
           )}
         </div>
       </header>
+
+      {!managing && <FloorTabs on="tables" parcels={live.parcels?.length ?? null} />}
 
       {error && <div className="mb-6"><Banner>{error}</Banner></div>}
 
@@ -463,12 +432,18 @@ export default function TablesPage() {
           ))}
         </div>
       ) : tables.length === 0 ? (
-        <Empty
-          title="No tables yet"
-          body="Add one table to try it, or add a range if you already know how many you have."
-        />
+        <>
+          <div className="mb-6 grid max-w-[340px] grid-cols-2">
+            <ParcelsCard parcels={live.parcels} onNew={() => takeOrder("parcel")} />
+          </div>
+          <Empty
+            title="No tables yet"
+            body="Add one table to try it, or add a range if you already know how many you have."
+          />
+        </>
       ) : !managing ? (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+          <ParcelsCard parcels={live.parcels} onNew={() => takeOrder("parcel")} />
           {tables.map((table) => {
             const orders = live.orders?.get(table.id) ?? [];
             // Not called free until the orders have been read once.
@@ -623,7 +598,8 @@ export default function TablesPage() {
           machines={paper.machines}
           problems={paper.problems}
           onReprint={(order, round) => void reprint(order, round)}
-          table={viewing}
+          title={`Table ${viewing.label}`}
+          canAdd={viewing.isActive}
           orders={live.orders && (live.orders.get(viewing.id) ?? [])}
           currency={current.currency}
           onAdd={() => takeOrder(viewing)}
@@ -635,10 +611,15 @@ export default function TablesPage() {
       {ordering && (
         <TakeOrder
           business={current}
-          table={ordering}
+          target={ordering === "parcel" ? { parcel: null } : { table: ordering }}
           onClose={() => setOrdering(null)}
-          onPlaced={(order) => {
-            setPlaced(`Order #${order.dailyNumber} for table ${ordering.label} has gone to the kitchen.`);
+          onPlaced={(order, pay) => {
+            setPlaced(
+              isParcel(order)
+                ? `${placeOf(order)} has gone to the kitchen.`
+                : `Order #${order.dailyNumber} for ${placeIn(order)} has gone to the kitchen.`,
+            );
+            if (pay) void desk.takePayment(order);
             setOrdering(null);
             void live.reload();
           }}

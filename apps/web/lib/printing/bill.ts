@@ -1,8 +1,8 @@
 import type { BillPrintResult } from "@menu/shared";
 
 /** What to tell whoever pressed Bill. Null when a PDF is simply how this shop does it. */
-export function billNotice(table: string, r: BillPrintResult): string | null {
-  if (r.sentTo !== null) return `Bill for table ${table} sent to ${r.sentTo}.`;
+export function billNotice(place: string, r: BillPrintResult): string | null {
+  if (r.sentTo !== null) return `Bill for ${place} sent to ${r.sentTo}.`;
   switch (r.why) {
     case "no-printer":
       return null;

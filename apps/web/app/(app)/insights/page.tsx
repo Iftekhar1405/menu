@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { CANCELLATION_REASON_LABEL, PAYMENT_MODE_LABEL, formatMoney, timezoneFor } from "@menu/shared";
+import { CANCELLATION_REASON_LABEL, PARCEL_LABEL, PAYMENT_MODE_LABEL, formatMoney, timezoneFor } from "@menu/shared";
 import { api } from "@/lib/api-client";
 import { useSession } from "@/components/session";
 import { Empty, Segmented, cx } from "@/components/ui";
@@ -47,6 +47,8 @@ function Insights() {
   if (!current) return null;
   const money = (v: string) => formatMoney(v, current.currency);
   const k = data?.kpis;
+  const parcels = data?.tables.find((t) => t.label === PARCEL_LABEL);
+  const dineIn = Number(k?.current.gross ?? 0) - Number(parcels?.gross ?? 0);
 
   return (
     <div className="mx-auto max-w-6xl px-5 py-8 sm:px-6 sm:py-10 lg:px-10">
@@ -84,8 +86,16 @@ function Insights() {
                 { label: "Unpaid", value: k.current.byMode.unpaid },
               ]} />
             </Card>
+            {parcels && (
+              <Card title="Eaten here or taken away">
+                <HBars format={money} label="Eaten here or taken away" showShare rows={[
+                  { label: "Tables", value: dineIn.toFixed(2), sub: `${k.current.count - parcels.bills} bills` },
+                  { label: "Parcels", value: parcels.gross, sub: `${parcels.bills} bill${parcels.bills === 1 ? "" : "s"}` },
+                ]} />
+              </Card>
+            )}
             <Card title="Tables">
-              <HBars format={money} label="Sales by table" rows={data.tables.map((t) => ({ label: t.label, value: t.gross, sub: `${t.bills} bill${t.bills === 1 ? "" : "s"}` }))} />
+              <HBars format={money} label="Sales by table" rows={data.tables.filter((t) => t.label !== PARCEL_LABEL).map((t) => ({ label: t.label, value: t.gross, sub: `${t.bills} bill${t.bills === 1 ? "" : "s"}` }))} />
             </Card>
           </div>
 

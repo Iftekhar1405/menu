@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { canRoleSetStatus, formatMoney, type PrintProblem } from "@menu/shared";
+import { PAYMENT_MODE_LABEL, canRoleSetStatus, formatMoney, type PrintProblem } from "@menu/shared";
 import { api } from "@/lib/api-client";
 import { nextActionFor, statusLabel } from "@/lib/board-actions";
 import { buildTimeline, type OrderEvent } from "@/lib/order-timeline";
 import { problemForRound } from "@/lib/printing/problems";
 import { orderAmount } from "@/lib/table-status";
+import { isParcel, isPrepaid } from "@/lib/place";
 import type { Order } from "@/lib/types";
+import { PaidTag } from "@/components/parcels/parcel-tag";
 import { InlineNote } from "@/components/order/inline-field";
 import { KotAction } from "@/components/order/kot-action";
 import { OrderLines } from "@/components/order/order-lines";
@@ -18,7 +20,8 @@ import { Button, Sheet, SheetGrabber } from "@/components/ui";
 /** A table's order, and everything there is to do to it. */
 export function TableOrder({
   businessId,
-  table,
+  title,
+  canAdd,
   orders,
   currency,
   desk,
@@ -29,7 +32,10 @@ export function TableOrder({
   onClose,
 }: {
   businessId: string;
-  table: { label: string; isActive: boolean };
+  /** What it is headed with: "Table 4", "Parcel #12". */
+  title: string;
+  /** Paused tables take no orders, and a paid parcel no more dishes. */
+  canAdd: boolean;
   /** Null while nobody has answered yet. */
   orders: Order[] | null;
   currency: string;
@@ -42,12 +48,12 @@ export function TableOrder({
   onClose: () => void;
 }) {
   return (
-    <Sheet label={`Current order for table ${table.label}`} onClose={onClose} className="sm:max-w-[600px]">
+    <Sheet label={`Current order for ${title.replace(/^[TP]/, (c) => c.toLowerCase())}`} onClose={onClose} className="sm:max-w-[600px]">
       <SheetGrabber />
       <header className="flex items-center justify-between gap-3 border-b border-line px-5 pb-3 pt-3 sm:pt-4">
-        <h2 className="min-w-0 truncate font-display text-[18px] font-semibold text-ink">Table {table.label}</h2>
+        <h2 className="min-w-0 truncate font-display text-[18px] font-semibold text-ink">{title}</h2>
         <span className="flex gap-2">
-          {table.isActive && (
+          {canAdd && (
             <Button size="sm" onClick={onAdd}>
               + Add order
             </Button>
@@ -64,7 +70,7 @@ export function TableOrder({
           <p className="px-5 py-4 text-[14px] text-faint">Loading…</p>
         ) : orders.length === 0 ? (
           <p className="px-5 py-10 text-center text-[14px] text-muted">
-            {table.isActive ? "No order at this table right now." : "This table is paused and has no order."}
+            {canAdd ? "No order at this table right now." : "This table is paused and has no order."}
           </p>
         ) : (
           orders.map((order) => (
@@ -106,6 +112,8 @@ function OrderDetails({
   const rounds = [...order.rounds].filter((r) => r.items.length > 0).sort((a, b) => a.seq - b.seq);
   const working = desk.busy !== null && desk.busy.startsWith(order.id);
   const served = order.status === "completed";
+  const parcel = isParcel(order);
+  const prepaid = isPrepaid(order);
 
   return (
     <section aria-label={`Order #${order.dailyNumber}`} className="border-b-4 border-line last:border-b-0">
@@ -113,9 +121,35 @@ function OrderDetails({
         <div className="flex items-baseline justify-between gap-3">
           <h3 className="text-[15px] font-semibold text-ink">Order #{order.dailyNumber}</h3>
           <span className="text-[13px] text-muted">
-            {served ? "Served, not paid" : `Since ${clock(order.placedAt)}`}
+            {served ? (parcel ? "Handed over, not paid" : "Served, not paid") : `Since ${clock(order.placedAt)}`}
           </span>
         </div>
+        {parcel && !served && (
+          <div className="flex flex-wrap items-center gap-x-4">
+            <InlineNote
+              label="customer name"
+              placeholder="+ Customer name"
+              note={order.customerName ?? null}
+              onSave={(name) => void desk.setCustomer(order, { customerName: name })}
+            />
+            <InlineNote
+              label="customer phone"
+              placeholder="+ Phone"
+              note={order.customerPhone ?? null}
+              onSave={(phone) => void desk.setCustomer(order, { customerPhone: phone })}
+            />
+          </div>
+        )}
+        {prepaid && (
+          <div className="my-2 flex items-center justify-between gap-2 rounded-xl bg-raised py-1 pl-3 pr-1">
+            <p className="flex min-w-0 items-center gap-2 text-[13px] text-ink">
+              <PaidTag /> {PAYMENT_MODE_LABEL[order.bill!.paymentMode!]}. To change the dishes, undo the payment.
+            </p>
+            <Button size="sm" variant="ghost" disabled={working} onClick={() => void desk.undoPayment(order)}>
+              Undo payment
+            </Button>
+          </div>
+        )}
         <InlineNote
           label="order note"
           placeholder="+ Note for the whole order"
@@ -150,7 +184,7 @@ function OrderDetails({
                 order={order}
                 items={round.items}
                 currency={currency}
-                desk={cancelled ? null : desk}
+                desk={cancelled || prepaid ? null : desk}
                 struck={cancelled}
               />
               {machines > 0 && (
@@ -170,13 +204,13 @@ function OrderDetails({
 
       <footer className="sticky bottom-0 mt-2 border-t border-line bg-surface px-5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] pt-3">
         <div className="mb-2.5 flex items-baseline justify-between text-ink">
-          <span className="text-[14px]">{served ? "To pay" : "Total so far"}</span>
+          <span className="text-[14px]">{prepaid ? "Paid" : served ? "To pay" : "Total so far"}</span>
           <span className="tnum text-[20px] font-semibold">{formatMoney(orderAmount(order), currency)}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canRoleSetStatus("owner", order.status, "cancelled") && (
+          {!prepaid && canRoleSetStatus("owner", order.status, "cancelled") && (
             <Button variant="danger" disabled={working} onClick={() => void desk.cancelOrder(order)}>
-              Cancel order
+              {parcel ? "Cancel parcel" : "Cancel order"}
             </Button>
           )}
           <Button
@@ -195,13 +229,18 @@ function OrderDetails({
           >
             PDF
           </Button>
+          {parcel && !served && !prepaid && (
+            <Button disabled={working} onClick={() => void desk.takePayment(order)}>
+              Take payment
+            </Button>
+          )}
           <Button
             variant="primary"
             className="min-w-[8.5rem] flex-1"
             disabled={working}
             onClick={() => void desk.closeTable(order)}
           >
-            Close table
+            {!parcel ? "Close table" : served ? "Record payment" : "Hand over"}
           </Button>
         </div>
       </footer>

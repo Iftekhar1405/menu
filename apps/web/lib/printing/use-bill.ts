@@ -3,12 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { BillPrintResult } from "@menu/shared";
 import { api, downloadFile } from "@/lib/api-client";
+import { placeIn } from "@/lib/place";
 import { billNotice } from "./bill";
 
-interface Billed {
-  id: string;
-  table: { label: string };
-}
+type Billed = Parameters<typeof placeIn>[0] & { id: string };
 
 /** An order's bill: on the shop's printer if it can be, as a PDF if not. */
 export function useBill(businessId: string | undefined) {
@@ -26,9 +24,9 @@ export function useBill(businessId: string | undefined) {
       try {
         // Idempotent, and brings the bill up to date with the order.
         await api.post(path);
-        await downloadFile(`${path}/pdf?format=${format}`, `${format}-table-${order.table.label}.pdf`);
+        await downloadFile(`${path}/pdf?format=${format}`, `${format}-${placeIn(order).replace(/[^\w-]+/g, "-")}.pdf`);
       } catch {
-        setNotice(`Could not get the bill for table ${order.table.label}. Try again.`);
+        setNotice(`Could not get the bill for ${placeIn(order)}. Try again.`);
       }
     },
     [businessId],
@@ -39,7 +37,7 @@ export function useBill(businessId: string | undefined) {
       const sent = await api
         .post<BillPrintResult>(`/businesses/${businessId}/orders/${order.id}/bill/print`)
         .catch(() => null);
-      if (sent) setNotice(billNotice(order.table.label, sent));
+      if (sent) setNotice(billNotice(placeIn(order), sent));
       if (!sent || sent.sentTo === null) await pdf(order);
     },
     [businessId, pdf],

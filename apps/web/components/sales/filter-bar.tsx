@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
+import { placeName,
   PAYMENT_FILTERS,
   PAYMENT_MODE_LABEL,
   PERIOD_PRESETS,
@@ -70,7 +70,7 @@ export function FilterBar({
       clear: () => onChange({ ...filter, modes: filter.modes!.filter((x) => x !== m) }, preset),
     })),
     ...(filter.tables ?? []).map((t) => ({
-      label: `Table ${t}`,
+      label: placeName(t),
       clear: () => onChange({ ...filter, tables: filter.tables!.filter((x) => x !== t) }, preset),
     })),
     ...(filter.categoryId
@@ -162,7 +162,7 @@ export function FilterBar({
 
             {tables.length > 0 && (
               <fieldset>
-                <legend className="mb-2 text-[13px] font-medium">Tables</legend>
+                <legend className="mb-2 text-[13px] font-medium">Tables and parcels</legend>
                 <div className="flex flex-wrap gap-1.5">
                   {tables.map((t) => (
                     <button key={t} type="button" onClick={() => toggle("tables", t)}

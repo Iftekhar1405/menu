@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PAYMENT_MODE_LABEL, formatMoney, type PaymentMode } from "@menu/shared";
+import { placeName, PAYMENT_MODE_LABEL, formatMoney, type PaymentMode } from "@menu/shared";
 import { api, downloadFile } from "@/lib/api-client";
 import { Button, Sheet, SheetGrabber } from "@/components/ui";
 import { PaySheet } from "./pay-sheet";
@@ -67,7 +67,7 @@ export function BillSheet({
       <SheetGrabber />
       <div className="flex-1 overflow-y-auto px-5 py-5">
         <h2 className="text-[18px] font-semibold">Bill #{row.billNumber}</h2>
-        <p className="mt-0.5 text-[13.5px] text-muted">Table {row.tableLabel} · {when}</p>
+        <p className="mt-0.5 text-[13.5px] text-muted">{placeName(row.tableLabel)} · {when}</p>
         <p className="mt-3 text-[13.5px]">
           {row.paymentMode
             ? <>Paid · <strong>{PAYMENT_MODE_LABEL[row.paymentMode]}</strong></>

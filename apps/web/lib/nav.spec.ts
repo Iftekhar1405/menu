@@ -16,8 +16,8 @@ describe("navigation by role", () => {
     }
   });
 
-  it("keeps the owner's twelve sections", () => {
-    expect(navFor("owner")).toHaveLength(12);
+  it("keeps the owner's thirteen sections", () => {
+    expect(navFor("owner")).toHaveLength(13);
     expect(navFor("owner").map((i) => i.href)).toContain("/billing");
   });
 
@@ -27,7 +27,7 @@ describe("navigation by role", () => {
   });
 
   it("keeps the kitchen out of every money screen", () => {
-    for (const path of ["/billing", "/sales", "/insights", "/settings", "/qr", "/merch", "/appearance", "/dashboard", "/tables", "/menu"]) {
+    for (const path of ["/billing", "/sales", "/insights", "/settings", "/qr", "/merch", "/appearance", "/dashboard", "/tables", "/parcels", "/menu"]) {
       expect(canSee("kitchen", path)).toBe(false);
     }
   });

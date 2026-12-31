@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { EditOrderItemInput, OrderStatus, PaymentMode } from "@menu/shared";
+import type { EditOrderItemInput, OrderStatus, ParcelCustomer, PaymentMode } from "@menu/shared";
 import { ApiError, api } from "@/lib/api-client";
 import type { Freshness } from "@/lib/freshness";
 import type { useBill } from "@/lib/printing/use-bill";
+import { isParcel, placeIn } from "@/lib/place";
 import type { Order, OrderLine, OrderRound } from "@/lib/types";
 import { useConfirmTick } from "@/components/confirm";
 import { CloseTable } from "@/components/order/close-table";
@@ -39,6 +40,7 @@ export function useOrderDesk({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [closing, setClosing] = useState<Order | null>(null);
+  const [payingFirst, setPayingFirst] = useState(false);
   const base = business ? `/businesses/${business.id}/orders` : "";
 
   // The page passes new functions on every render; the lines hold on to these.
@@ -115,7 +117,7 @@ export function useOrderDesk({
   async function removeItem(order: Order, item: OrderLine) {
     const { ok, ticked } = await confirmTick({
       title: `Remove ${item.quantity} × ${item.nameSnapshot}?`,
-      body: `It comes off table ${order.table.label}'s order and bill.`,
+      body: `It comes off ${placeIn(order)}'s order and bill.`,
       confirmLabel: "Remove",
       cancelLabel: "Keep it",
       tick: { label: "Print KOT", pref: "cancel-kot" },
@@ -130,8 +132,8 @@ export function useOrderDesk({
 
   async function cancelOrder(order: Order) {
     const { ok, ticked } = await confirmTick({
-      title: `Cancel table ${order.table.label}'s order?`,
-      body: "The kitchen stops work on it and the table is freed. This cannot be undone.",
+      title: isParcel(order) ? `Cancel ${placeIn(order)}?` : `Cancel ${placeIn(order)}'s order?`,
+      body: `The kitchen stops work on it${isParcel(order) ? "" : " and the table is freed"}. This cannot be undone.`,
       confirmLabel: "Cancel order",
       cancelLabel: "Keep it",
       tick: { label: "Print KOT", pref: "cancel-kot" },
@@ -153,6 +155,26 @@ export function useOrderDesk({
     return order;
   }
 
+  const setCustomer = (order: Order, customer: ParcelCustomer) =>
+    write("save that customer", () =>
+      api.patch<Order>(`/businesses/${business?.id}/parcels/${order.id}/customer`, customer),
+    );
+
+  async function undoPayment(order: Order) {
+    const { ok } = await confirmTick({
+      title: `Undo the payment for ${placeIn(order)}?`,
+      body: "It goes back to not paid, and can be changed or cancelled again. Give the money back yourself.",
+      confirmLabel: "Undo payment",
+      cancelLabel: "Keep it",
+    });
+    if (!ok) return;
+    await during(order.id, () =>
+      write("undo that payment", () =>
+        api.post<Order>(`/businesses/${business?.id}/parcels/${order.id}/payment/undo`),
+      ),
+    );
+  }
+
   const moveRound = (order: Order, round: OrderRound, status: OrderStatus) =>
     during(`${order.id}:${round.id}`, () =>
       write("move that round", async () =>
@@ -171,17 +193,26 @@ export function useOrderDesk({
   const closeTable = (order: Order) =>
     during(order.id, async () => {
       setError(null);
+      setPayingFirst(false);
       setClosing(order);
     });
 
-  async function finish(order: Order, print: boolean, run: () => Promise<Order>) {
+  /** The same dialog, for a parcel that stays with the kitchen once it is paid. */
+  const takePayment = (order: Order) =>
+    during(order.id, async () => {
+      setError(null);
+      setPayingFirst(true);
+      setClosing(order);
+    });
+
+  async function finish(order: Order, print: boolean, run: () => Promise<Order>, over = true) {
     let ok = false;
     await during(order.id, async () => {
-      ok = await write("close that table", run);
+      ok = await write(over ? `close ${placeIn(order)}` : "take that payment", run);
     });
     if (!ok) return;
     setClosing(null);
-    onFinished?.();
+    if (over) onFinished?.();
     // After the table is closed, never instead of it: paper can be printed again.
     if (print) await bill.print(order);
   }
@@ -195,10 +226,18 @@ export function useOrderDesk({
           currency={business.currency}
           busy={busy === closing.id}
           error={error}
+          payingFirst={payingFirst}
           onPaid={(mode: PaymentMode, print) =>
-            void finish(closing, print, async () =>
-              (await api.post<{ order: Order }>(`${base}/${closing.id}/close`, { mode })).order,
-            )
+            void (payingFirst
+              ? finish(
+                  closing,
+                  print,
+                  () => api.post<Order>(`/businesses/${business.id}/parcels/${closing.id}/payment`, { mode }),
+                  false,
+                )
+              : finish(closing, print, async () =>
+                  (await api.post<{ order: Order }>(`${base}/${closing.id}/close`, { mode })).order,
+                ))
           }
           onServed={(print) =>
             void finish(closing, print, async () =>
@@ -223,6 +262,6 @@ export function useOrderDesk({
 
   return {
     busy, closing: closing !== null, holdUntil, editItem, removeItem, cancelOrder, setNote, moveRound,
-    printKot, printBill, billPdf, closeTable, dialogs,
+    printKot, printBill, billPdf, closeTable, takePayment, undoPayment, setCustomer, dialogs,
   };
 }

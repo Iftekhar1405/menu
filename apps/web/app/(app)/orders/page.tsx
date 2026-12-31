@@ -26,6 +26,8 @@ import {
 } from "@/lib/board-actions";
 import { ProblemsStrip } from "@/components/printing/problems-strip";
 import { problemForRound } from "@/lib/printing/problems";
+import { isParcel, isPrepaid, placeOf } from "@/lib/place";
+import { ParcelName } from "@/components/parcels/parcel-tag";
 import { useBill } from "@/lib/printing/use-bill";
 import { usePrintProblems } from "@/lib/printing/use-print-problems";
 import { InlineNote } from "@/components/order/inline-field";
@@ -317,7 +319,7 @@ export default function OrdersPage() {
   async function reprint(order: Order, round: OrderRound) {
     const ok = await confirm({
       title: `Print KOT ${round.kotNumber} again?`,
-      body: `Table ${order.table.label}. ${paper.machines === 1 ? "The copy is" : "Every printer PC prints a copy,"} marked as a reprint.`,
+      body: `${placeOf(order)}. ${paper.machines === 1 ? "The copy is" : "Every printer PC prints a copy,"} marked as a reprint.`,
       confirmLabel: "Print again",
       tone: "normal",
     });
@@ -526,7 +528,7 @@ function ToCollect({
             key={order.id}
             className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-line bg-surface px-4 py-3"
           >
-            <span className="text-[14px] font-medium">Table {order.table.label}</span>
+            <span className="text-[14px] font-medium">{placeOf(order)}</span>
             <span className="tnum text-[13px] text-faint">#{order.dailyNumber}</span>
             <span className="tnum ml-auto text-[14px] font-semibold">
               {formatMoney(order.bill?.total ?? orderTotal(order), currency)}
@@ -616,6 +618,7 @@ function OrderCard({
 
   // Anything this order has in flight — enough to lock its buttons while it settles.
   const working = busy !== null && busy.startsWith(order.id);
+  const prepaid = isPrepaid(order);
 
   /*
    * A single-round ORDER keeps the card it always had: no round heading, no
@@ -645,8 +648,8 @@ function OrderCard({
           className="-my-2 flex min-h-10 min-w-0 flex-1 items-center justify-between gap-3 text-left"
         >
           <span className="flex min-w-0 items-baseline gap-2">
-            <h3 className="font-display text-[16px] font-semibold">
-              Table {order.table.label}
+            <h3 className="min-w-0 break-words font-display text-[16px] font-semibold">
+              {isParcel(order) ? <ParcelName order={order} /> : placeOf(order)}
             </h3>
             {order.isRunning && (
               <span className="shrink-0 rounded-full bg-[color:var(--accent)] px-2 py-0.5 text-[11px] font-semibold text-white">
@@ -655,7 +658,7 @@ function OrderCard({
             )}
           </span>
           <span className="tnum shrink-0 text-[13px] text-faint">
-            #{order.dailyNumber} · {minutes === 0 ? "just now" : `${minutes}m`}
+            {!isParcel(order) && `#${order.dailyNumber} · `}{minutes === 0 ? "just now" : `${minutes}m`}
             <span aria-hidden className="ml-1.5">{folded ? "▾" : "▴"}</span>
           </span>
         </button>
@@ -711,7 +714,7 @@ function OrderCard({
                 </span>
               </div>
             )}
-            <OrderLines order={order} items={round.items} currency={currency} desk={desk} />
+            <OrderLines order={order} items={round.items} currency={currency} desk={prepaid ? null : desk} />
             {desk && onReprint && (round.kotState === "changed" || round.kotState === "skipped") ? (
               <KotAction
                 round={round}
@@ -796,14 +799,14 @@ function OrderCard({
           )}
           {/* Whatever does not fit a narrow column takes the next line, whole. */}
           <span className="flex w-full flex-wrap gap-1.5 [&>*]:flex-1 [&>*]:whitespace-nowrap [&>*]:px-2">
-            {primary && canRoleSetStatus(role, order.status, "cancelled") && (
+            {primary && !prepaid && canRoleSetStatus(role, order.status, "cancelled") && (
               <Button variant="danger" size="sm" onClick={() => void desk?.cancelOrder(order)} disabled={working}>
                 Cancel
               </Button>
             )}
             {primary && desk && (
               <Button size="sm" onClick={() => void desk.closeTable(order)} disabled={working}>
-                Close table
+                {isParcel(order) ? "Hand over" : "Close table"}
               </Button>
             )}
             {solo && soloAction && (

@@ -12,6 +12,8 @@ import {
 } from "@menu/shared";
 import { ApiError, api } from "@/lib/api-client";
 import { choicesIn, type Choice } from "@/lib/take-order";
+import { placeIn } from "@/lib/place";
+import type { Order } from "@/lib/types";
 import { usePrintPref } from "@/lib/print-pref";
 import { useConfirm } from "@/components/confirm";
 import { InlineField, InlineNote } from "@/components/order/inline-field";
@@ -24,19 +26,36 @@ interface CartLine {
   note: string | null;
 }
 
-/** An order taken by mouth, typed in against a table by the owner. */
+/** A table, a parcel nobody has started, or one there is more for. */
+export type OrderTarget = { table: { id: string; label: string } } | { parcel: Order | null };
+
+function describe(target: OrderTarget): { title: string; inSentence: string; path: string } {
+  if ("table" in target) {
+    const inSentence = `table ${target.table.label}`;
+    return { title: `Order for ${inSentence}`, inSentence, path: `tables/${target.table.id}/orders` };
+  }
+  if (!target.parcel) return { title: "New parcel", inSentence: "this parcel", path: "parcels" };
+  const inSentence = placeIn(target.parcel);
+  return { title: `Add to ${inSentence}`, inSentence, path: `parcels/${target.parcel.id}/rounds` };
+}
+
+/** An order taken by mouth, typed in by the owner. */
 export function TakeOrder({
   business,
-  table,
+  target,
   onClose,
   onPlaced,
 }: {
   business: { id: string; publicCode: string; currency: string };
-  table: { id: string; label: string };
+  target: OrderTarget;
   onClose: () => void;
-  onPlaced: (order: { dailyNumber: number }) => void;
+  /** `pay` when the money is to be taken straight away. */
+  onPlaced: (order: Order, pay: boolean) => void;
 }) {
   const confirm = useConfirm();
+  const { title, inSentence, path } = describe(target);
+  const newParcel = "parcel" in target && !target.parcel;
+  const [customer, setCustomer] = useState({ customerName: "", customerPhone: "" });
   const [menu, setMenu] = useState<PublicMenu | null>(null);
   const [query, setQuery] = useState("");
   const [cart, setCart] = useState<Map<string, CartLine>>(new Map());
@@ -90,7 +109,7 @@ export function TakeOrder({
     if (count > 0) {
       const ok = await confirm({
         title: "Discard this order?",
-        body: `Nothing has been sent to the kitchen for table ${table.label} yet.`,
+        body: `Nothing has been sent to the kitchen for ${inSentence} yet.`,
         confirmLabel: "Discard",
         cancelLabel: "Keep it",
       });
@@ -99,13 +118,14 @@ export function TakeOrder({
     onClose();
   }
 
-  async function place() {
+  async function place(pay = false) {
     if (placing || count === 0) return;
     setPlacing(true);
     setError(null);
     try {
       onPlaced(
-        await api.post<{ dailyNumber: number }>(`/businesses/${business.id}/tables/${table.id}/orders`, {
+        await api.post<Order>(`/businesses/${business.id}/${path}`, {
+          ...(newParcel && customer),
           // Ids and quantities only. The server reads the prices itself.
           items: lines.map((l) => ({
             itemId: l.choice.itemId,
@@ -116,6 +136,7 @@ export function TakeOrder({
           note,
           printKot,
         }),
+        pay,
       );
     } catch (err) {
       setError(
@@ -128,11 +149,11 @@ export function TakeOrder({
   }
 
   return (
-    <Sheet label={`Order for table ${table.label}`} onClose={() => void close()} className="h-[92dvh] sm:h-[86dvh]">
+    <Sheet label={title} onClose={() => void close()} className="h-[92dvh] sm:h-[86dvh]">
       <SheetGrabber />
       <header className="border-b border-line px-5 pb-4 pt-3 sm:pt-5">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-[17px] font-semibold text-ink">Order for table {table.label}</h2>
+          <h2 className="font-display text-[17px] font-semibold text-ink">{title}</h2>
           <Button size="sm" variant="ghost" onClick={() => void close()}>
             Close
           </Button>
@@ -149,6 +170,27 @@ export function TakeOrder({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        {newParcel && (
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Input
+              aria-label="Customer name"
+              placeholder="Name (optional)"
+              maxLength={60}
+              autoComplete="off"
+              value={customer.customerName}
+              onChange={(e) => setCustomer({ ...customer, customerName: e.target.value })}
+            />
+            <Input
+              type="tel"
+              aria-label="Customer phone"
+              placeholder="Phone (optional)"
+              maxLength={20}
+              autoComplete="off"
+              value={customer.customerPhone}
+              onChange={(e) => setCustomer({ ...customer, customerPhone: e.target.value })}
+            />
+          </div>
+        )}
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
@@ -242,9 +284,16 @@ export function TakeOrder({
           <span className="tnum text-[17px] font-semibold text-ink">
             {formatMoney(String(total), business.currency)}
           </span>
+          <span className="flex flex-wrap justify-end gap-2">
+          {newParcel && count > 0 && (
+            <Button disabled={placing} onClick={() => void place(true)}>
+              Place & take payment
+            </Button>
+          )}
           <Button variant="primary" loading={placing} disabled={count === 0} onClick={() => void place()}>
             {count === 0 ? "Place order" : `Place order · ${count} item${count === 1 ? "" : "s"}`}
           </Button>
+          </span>
         </div>
       </footer>
     </Sheet>

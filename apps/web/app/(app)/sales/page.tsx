@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { PAYMENT_MODE_LABEL, formatMoney, timezoneFor } from "@menu/shared";
+import { placeName, PAYMENT_MODE_LABEL, formatMoney, timezoneFor } from "@menu/shared";
 import { api } from "@/lib/api-client";
 import { useSession } from "@/components/session";
 import { Button, Empty, cx } from "@/components/ui";
@@ -97,9 +97,9 @@ function Sales() {
                   <span className="tnum font-medium">#{r.billNumber}</span>
                   <span className="text-[13.5px] text-muted">
                     {new Date(r.issuedAt).toLocaleString("en-IN", { timeZone: tz, dateStyle: "medium", timeStyle: "short" })}
-                    <span className="sm:hidden"> · Table {r.tableLabel}</span>
+                    <span className="sm:hidden"> · {placeName(r.tableLabel)}</span>
                   </span>
-                  <span className="hidden truncate text-[13.5px] sm:block">Table {r.tableLabel}</span>
+                  <span className="hidden truncate text-[13.5px] sm:block">{placeName(r.tableLabel)}</span>
                   <span className={cx("hidden w-fit rounded-full px-2 py-0.5 text-[12px] sm:block",
                     r.paymentMode ? "bg-[var(--raised)]" : "bg-[var(--accent-soft)] text-[var(--accent-strong)]")}>
                     {r.paymentMode ? `Paid · ${PAYMENT_MODE_LABEL[r.paymentMode]}` : "Unpaid"}

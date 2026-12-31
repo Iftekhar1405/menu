@@ -11,6 +11,7 @@ import { useSignOut } from "@/components/sign-out";
 import { NotificationsProvider } from "@/components/notifications/provider";
 import { NotificationBell } from "@/components/notifications/bell";
 import { NotificationToasts } from "@/components/notifications/toasts";
+import { ParcelIcon } from "@/components/parcels/parcel-tag";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { canSee, navFor, type NavItem, type Role } from "@/lib/nav";
 
@@ -19,7 +20,7 @@ import { canSee, navFor, type NavItem, type Role } from "@/lib/nav";
  */
 const ICONS: Record<string, ComponentType> = {
   "/dashboard": OverviewIcon, "/orders": OrdersIcon, "/menu": MenuIcon,
-  "/dishes": MenuIcon, "/tables": TablesIcon, "/sales": SalesIcon,
+  "/dishes": MenuIcon, "/tables": TablesIcon, "/parcels": ParcelIcon, "/sales": SalesIcon,
   "/insights": InsightsIcon, "/billing": BillingIcon,
   "/appearance": AppearanceIcon, "/qr": QrIcon, "/merch": CardsIcon,
   "/settings": SettingsIcon, "/admin": CardsIcon, "/tutorial": TutorialIcon, "/account": AccountIcon,

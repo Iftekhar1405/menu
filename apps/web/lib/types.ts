@@ -140,7 +140,10 @@ export interface Order {
   placedAt: string;
   isRunning: boolean;
   note?: string | null;
-  table: { id: string; label: string };
+  table: { id: string; label: string; kind?: "table" | "parcel" };
+  /** Parcels only. The kitchen is not sent the phone number. */
+  customerName?: string | null;
+  customerPhone?: string | null;
   rounds: OrderRound[];
   /**
    * Every line of every round, flattened. Kept because the totals and the

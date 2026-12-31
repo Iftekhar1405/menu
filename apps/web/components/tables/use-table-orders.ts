@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api-client";
 import { createFreshness } from "@/lib/freshness";
 import { ordersByTable } from "@/lib/table-status";
+import { parcelsInOrder } from "@/lib/place";
 import type { Order } from "@/lib/types";
 
 /**
@@ -70,5 +71,6 @@ export function useTableOrders(businessId: string | undefined) {
   }, []);
 
   const mine = state?.businessId === businessId ? state : null;
-  return { orders: mine?.orders ?? null, finished: mine?.finished ?? [], stale, reload, apply, fresh };
+  const parcels = useMemo(() => mine && parcelsInOrder(mine.orders.values()), [mine]);
+  return { orders: mine?.orders ?? null, parcels, finished: mine?.finished ?? [], stale, reload, apply, fresh };
 }

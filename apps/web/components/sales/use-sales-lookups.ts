@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PARCEL_LABEL } from "@menu/shared";
 import { api } from "@/lib/api-client";
 
 export interface SalesLookups {
@@ -31,7 +32,7 @@ export function useSalesLookups(businessId: string | undefined): SalesLookups {
       .then(([tables, menu]) => {
         if (!live) return;
         setLookups({
-          tables: tables.map((t) => t.label),
+          tables: [...new Set([PARCEL_LABEL, ...tables.map((t) => t.label)])],
           categories: menu.map((c) => ({ id: c.id, name: c.name })),
           items: menu.flatMap((c) => c.items.map((i) => ({ id: i.id, name: i.name, categoryId: c.id }))),
         });
