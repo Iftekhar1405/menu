@@ -1,4 +1,5 @@
 import type { KotContents, KotLine } from "../kot";
+import { placeName } from "../parcel";
 import { sumQuantity } from "../quantity";
 import { EscPos, toCp437 } from "./bytes";
 import { centre, columnsFor, rule, twoCol, wrap, type PaperWidth } from "./layout";
@@ -123,6 +124,16 @@ class KotWriter {
   private header(c: KotContents): void {
     this.p.line(rule(this.cols));
     const token = `TOKEN ${c.token}`;
+    if (placeName(c.tableLabel) === c.tableLabel) {
+      // Large, because it is packed and not plated.
+      this.doubleHeight(true);
+      this.typed("", c.tableLabel.toUpperCase());
+      this.p.line(token);
+      if (c.customer) this.typed("", c.customer);
+      this.doubleHeight(false);
+      this.headerFoot(c);
+      return;
+    }
     const table = `TABLE ${toCp437(withoutDecoration(c.tableLabel))}`;
     const plain = !needsRaster(c.tableLabel) && withoutDecoration(c.tableLabel) !== "";
     if (plain && token.length + 1 + table.length <= this.cols) {
@@ -131,6 +142,10 @@ class KotWriter {
       this.p.line(token);
       this.typed("TABLE ", c.tableLabel);
     }
+    this.headerFoot(c);
+  }
+
+  private headerFoot(c: KotContents): void {
     if (c.seq > 1) this.centred(`*** ROUND ${c.seq} - NEW ITEMS ***`);
     if (c.isRunning) this.centred("** RUNNING TABLE **");
     const today = !this.now || dayOf(this.now) === dayOf(c.at);
@@ -203,11 +218,12 @@ class KotWriter {
     p.line();
 
     const number = `Bill #${b.billNumber}`;
+    const place = placeName(b.tableLabel);
     if (this.fits(b.tableLabel, cols - number.length - 7)) {
-      p.line(twoCol(number, `Table ${toCp437(withoutDecoration(b.tableLabel))}`, cols));
+      p.line(twoCol(number, toCp437(withoutDecoration(place)), cols));
     } else {
       p.line(number);
-      this.typed("Table ", b.tableLabel);
+      this.typed("", place);
     }
     p.line(twoCol(`Token ${b.token}`, formatTicketTime(b.issuedAt), cols));
     p.line(rule(cols));

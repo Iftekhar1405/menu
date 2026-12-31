@@ -20,6 +20,8 @@ const kotLineSchema = z.object({
 const kotContentsSchema = z.object({
   token: z.number().int(),
   tableLabel: z.string(),
+  /** Who a parcel is for. */
+  customer: z.string().nullish(),
   kotNumber: z.number().int(),
   seq: z.number().int(),
   isRunning: z.boolean(),

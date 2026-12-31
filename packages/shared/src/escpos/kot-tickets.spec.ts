@@ -180,3 +180,19 @@ describe("a bill", () => {
     expect(trimmed(encodeKotPaper(paper({}, "duplicate"), 80))).toContain("*** MAY BE A DUPLICATE - CHECK ***");
   });
 });
+
+describe("a parcel's paper", () => {
+  const parcel = { ...contents, tableLabel: "Parcel", customer: "Asha", isRunning: false, seq: 1 };
+
+  it.each([58, 80] as const)("says PARCEL and who it is for, and never a table, at %imm", (w) => {
+    const lines = trimmed(encodeKotPaper(kot({ contents: parcel }), w));
+    expect(lines.slice(1, 4)).toEqual(["PARCEL", "TOKEN 14", "Asha"]);
+    expect(lines.join(" ")).toContain("KOT #31");
+    expect(lines.join(" ")).not.toMatch(/table/i);
+  });
+
+  it("does without a name", () => {
+    const lines = trimmed(encodeKotPaper(kot({ contents: { ...parcel, customer: null } }), 80));
+    expect(lines.slice(1, 3)).toEqual(["PARCEL", "TOKEN 14"]);
+  });
+});
