@@ -591,7 +591,7 @@ function OrderCard({
           aria-expanded={!folded}
           className="-my-2 flex min-h-10 min-w-0 flex-1 items-center justify-between gap-3 text-left"
         >
-          <span className="flex min-w-0 items-baseline gap-2">
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
             <h3 className="min-w-0 break-words font-display text-[16px] font-semibold">
               {isParcel(order) ? <ParcelName order={order} /> : placeOf(order)}
             </h3>

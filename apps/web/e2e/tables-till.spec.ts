@@ -263,6 +263,9 @@ test("the order board changes orders in place, and folds", async ({ page }) => {
   for (const step of ["Start", "Ready", "Served"]) {
     await page.getByRole("article").getByRole("button", { name: step, exact: true }).click();
   }
+  // The badge goes under the name; it does not squeeze it.
+  const name = await page.getByRole("heading", { name: "Table T1", exact: true }).boundingBox();
+  expect(name!.height).toBeLessThan(40);
   const last = page.getByRole("dialog", { name: "Close table T1" });
   await expect(last.getByLabel("Print bill")).toBeChecked();
   await shot(page, "88-serve-last");
