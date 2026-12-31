@@ -152,6 +152,9 @@ pnpm db:reset                            # drop + re-migrate
 - Quantities are `float8` with two decimals (0.5, 0.25): add them with `sumQuantity`, price them with `lineAmount` (`packages/shared/src/quantity.ts`).
 - Platform admin is the only deliberate cross-tenant reach: `merch_*` tables plus SELECT on `businesses`/`tables`. Admin-only columns (`admin_notes`, costing) are stripped in the API, not RLS.
 
+### Parcels
+A parcel order sits in a hidden `tables` row with `kind = 'parcel'` (label "Parcel"), reused once free. **Any query that lists or counts tables must filter `kind: "table"`.** Name an order with `placeOf`/`placeIn` (web, `lib/place.ts`) or `placeName` (shared), never `Table ${label}`. A prepaid parcel has `bills.paid_at` set while the order is still open; it moves to `paid` when served.
+
 ### Sales records & Insights
 - One filter, `salesFilterSchema` (`packages/shared/src/sales.ts`), is parsed by every sales route and turned into SQL in exactly one place, `billWhere` (`apps/api/src/sales/sales-filter.sql.ts`); the list, the export and analytics all use it, so they always agree. All values are bind parameters.
 - Reports use the business's local time from `timezoneFor(country)` (IN → Asia/Kolkata), not `orders.business_day` (which is computed in UTC). Financial year is April–March.

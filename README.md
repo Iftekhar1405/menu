@@ -74,6 +74,19 @@ Two more things the database enforces rather than the application:
   name its own prices could order a biryani for one rupee. Only the owner can
   change a price afterwards, on the order itself, and the change is logged.
 
+### Parcels
+
+A parcel is an order with nobody sitting at it. It still belongs to a row in `tables`, one of
+`kind = 'parcel'`: a slot, made when it is needed and used again once its parcel has gone. That
+keeps every rule written against a table (one open order, the advisory lock, KOTs, bills, sales)
+true of parcels, while any number can be open at once. Slots never appear as tables: anything that
+lists tables asks for `kind = 'table'`.
+
+A parcel can be paid for before it is made. Only its bill records that (`paid_at`); the order stays
+open so the kitchen keeps it, and handing it over moves it to `paid`. Until the payment is undone
+its dishes cannot be changed, because the customer already holds the bill. Parcels carry no service
+charge.
+
 ## Bills
 
 **The bill is a receipt that shows tax, not a GST tax invoice.** It carries no
