@@ -403,6 +403,8 @@ model Table {
   token      String   @unique
   position   Int
   isActive   Boolean  @default(true) @map("is_active")
+  /// 'table', or 'parcel': a slot that holds one takeaway order at a time.
+  kind       String   @default("table")
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
@@ -431,6 +433,9 @@ model Order {
   isRunning   Boolean     @default(false) @map("is_running")
   updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
   note        String?
+  /// Parcels only: who to call out for.
+  customerName  String? @map("customer_name")
+  customerPhone String? @map("customer_phone")
 
   business Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
   table    Table       @relation(fields: [tableId], references: [id], onDelete: Cascade)

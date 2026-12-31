@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import { placeName } from "@menu/shared";
 import type { Bill } from "./billing.service";
 import { BOLD, REGULAR, drawCredit, drawLogo, money as fmtMoney } from "./pdf-brand";
 
@@ -90,7 +91,7 @@ export function buildReceiptPdf(bill: Bill, logo: Buffer | null): Promise<Buffer
 
     rule();
 
-    row(`Bill #${bill.billNumber}`, `Table ${bill.tableLabel}`);
+    row(`Bill #${bill.billNumber}`, placeName(bill.tableLabel));
     line(new Date(bill.issuedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }), {
       size: 7,
       gap: 2,

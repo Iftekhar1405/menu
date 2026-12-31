@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import { placeName } from "@menu/shared";
 import type { Bill } from "./billing.service";
 import { BOLD, REGULAR, drawCredit, drawLogo, money } from "./pdf-brand";
 
@@ -79,7 +80,7 @@ export function buildBillPdf(bill: Bill, logo: Buffer | null): Promise<Buffer> {
       width: metaWidth,
       align: "right",
     });
-    doc.text(`Table ${bill.tableLabel}`, metaLeft, doc.y, {
+    doc.text(placeName(bill.tableLabel), metaLeft, doc.y, {
       width: metaWidth,
       align: "right",
     });

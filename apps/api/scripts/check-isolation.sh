@@ -237,6 +237,7 @@ probe "kitchen cannot cancel an order"            403 -H "Authorization: Bearer 
 A_LINE=$(curl -s "$API/businesses/$A_BID/orders?scope=open" -H "Authorization: Bearer $A_TOKEN" | json_field '[0]["rounds"][0]["items"][0]["id"]')
 A_ROUND=$(curl -s "$API/businesses/$A_BID/orders?scope=open" -H "Authorization: Bearer $A_TOKEN" | json_field '[0]["rounds"][0]["id"]')
 A_TID=$(curl -s "$API/businesses/$A_BID/tables" -H "Authorization: Bearer $A_TOKEN" | json_field '[0]["id"]')
+A_PARCEL=$(curl -s -X POST "$API/businesses/$A_BID/parcels" -H "Authorization: Bearer $A_TOKEN" -H 'Content-Type: application/json' -d "{\"items\":[{\"itemId\":\"$A_ITEM\",\"quantity\":1}]}" | json_field '["id"]')
 echo "Working an order that is not yours to work — every line must be refused:"
 till_probes () { # who, token, business id
   local H=(-H "Authorization: Bearer $2" -H 'Content-Type: application/json') O="$API/businesses/$3/orders/$A_ORDER"
@@ -248,6 +249,12 @@ till_probes () { # who, token, business id
   probe "$1 reads what is owed"     "${H[@]}" "$O/bill/preview"
   probe "$1 prints a KOT"           "${H[@]}" -X POST "$O/rounds/$A_ROUND/kot"
   probe "$1 orders for a table"     "${H[@]}" -X POST "$API/businesses/$3/tables/$A_TID/orders" -d "{\"items\":[{\"itemId\":\"$A_ITEM\",\"quantity\":1}],\"printKot\":true}"
+  local P="$API/businesses/$3/parcels" I="{\"items\":[{\"itemId\":\"$A_ITEM\",\"quantity\":1}]}"
+  probe "$1 places a parcel"       "${H[@]}" -X POST "$P" -d "$I"
+  probe "$1 adds to a parcel"      "${H[@]}" -X POST "$P/$A_PARCEL/rounds" -d "$I"
+  probe "$1 renames a customer"    "${H[@]}" -X PATCH "$P/$A_PARCEL/customer" -d '{"customerName":"x"}'
+  probe "$1 takes a payment"       "${H[@]}" -X POST "$P/$A_PARCEL/payment" -d '{"mode":"cash"}'
+  probe "$1 undoes a payment"      "${H[@]}" -X POST "$P/$A_PARCEL/payment/undo"
 }
 till_probes "tenant B, A's business," "$B_TOKEN" "$A_BID"
 till_probes "tenant B, own business," "$B_TOKEN" "$B_BID"

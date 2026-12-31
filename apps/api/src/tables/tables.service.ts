@@ -26,7 +26,7 @@ export class TablesService {
       allow: ["owner", "kitchen"],
     });
     const tables = await this.prisma.db.table.findMany({
-      where: { businessId },
+      where: { businessId, kind: "table" },
       orderBy: { position: "asc" },
     });
     // `Table` carries no money column today, so this strips nothing — it is
@@ -118,7 +118,7 @@ export class TablesService {
 
   private async assertBelongs(businessId: string, tableId: string): Promise<Table> {
     const table = await this.prisma.db.table.findFirst({
-      where: { id: tableId, businessId },
+      where: { id: tableId, businessId, kind: "table" },
     });
     if (!table) throw new NotFoundException("Table not found");
     return table;

@@ -111,7 +111,7 @@ export class QrService {
     const business = await this.businesses.assertOwns(userId, businessId);
 
     const tables = await this.prisma.db.table.findMany({
-      where: { id: { in: input.tableIds }, businessId },
+      where: { id: { in: input.tableIds }, businessId, kind: "table" },
       orderBy: { position: "asc" },
     });
 
@@ -174,7 +174,7 @@ export class QrService {
 
   private async prismaTable(businessId: string, tableId: string) {
     const table = await this.prisma.db.table.findFirst({
-      where: { id: tableId, businessId },
+      where: { id: tableId, businessId, kind: "table" },
     });
     if (!table) throw new NotFoundException("Table not found");
     return table;

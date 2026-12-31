@@ -17,9 +17,13 @@ import type {
   AccessRole,
   CancelOrderInput,
   EditOrderItemInput,
+  ParcelCustomer,
+  ParcelOrderInput,
   PaymentMode,
   StaffOrderInput,
 } from "@menu/shared";
+import { PARCEL_LABEL } from "@menu/shared";
+import { generateTableToken } from "../tables/tables.service";
 import { shapeBill } from "../billing/billing.service";
 import {
   ALLOWED_TRANSITIONS,
@@ -284,7 +288,7 @@ export class OrdersService {
       // whichever column it is in rather than behind tables seated after it.
       orderBy: [{ isRunning: "desc" }, { status: "asc" }, { placedAt: "asc" }],
       include: {
-        table: { select: { id: true, label: true } },
+        table: { select: { id: true, label: true, kind: true } },
         // The board prints and advances one round at a time, so it needs the
         // rounds themselves — each with its own status and KOT number, which
         // a flattened item list cannot carry.
@@ -417,7 +421,7 @@ export class OrdersService {
     const order = await this.prisma.db.order.findFirstOrThrow({
       where: { id: orderId, businessId },
       include: {
-        table: { select: { id: true, label: true } },
+        table: { select: { id: true, label: true, kind: true } },
         rounds: {
           orderBy: { seq: "asc" },
           include: { items: { orderBy: { createdAt: "asc" } } },
@@ -475,11 +479,146 @@ export class OrdersService {
   async placeByStaff(userId: string, businessId: string, tableId: string, input: StaffOrderInput) {
     await this.businesses.assertOwns(userId, businessId);
     const table = await this.prisma.db.table.findFirst({
-      where: { id: tableId, businessId },
+      where: { id: tableId, businessId, kind: "table" },
       select: { id: true },
     });
     if (!table) throw new NotFoundException("Table not found");
+    return this.placeAccepted(userId, businessId, tableId, input);
+  }
 
+  /**
+   * A new parcel, in a slot no other open parcel is using.
+   *
+   * The lock is what stops two tills being given the same slot, where the
+   * second customer's dishes would join the first one's order.
+   */
+  async placeParcel(userId: string, businessId: string, input: ParcelOrderInput) {
+    await this.businesses.assertOwns(userId, businessId);
+    await this.prisma.db.$executeRaw`
+      SELECT pg_advisory_xact_lock(hashtext(${`parcel:${businessId}`}))`;
+    const slot =
+      (await this.prisma.db.table.findFirst({
+        where: { businessId, kind: "parcel", orders: { none: { status: { in: OPEN_STATUSES } } } },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      })) ??
+      (await this.prisma.db.table.create({
+        data: {
+          businessId,
+          kind: "parcel",
+          label: PARCEL_LABEL,
+          // Every row has one. This one is never shown or printed.
+          token: generateTableToken(),
+          position: 0,
+        },
+        select: { id: true },
+      }));
+    return this.placeAccepted(userId, businessId, slot.id, input, {
+      // The slot's last customer coming back is not this one.
+      isRunning: false,
+      customerName: input.customerName || null,
+      customerPhone: input.customerPhone || null,
+    });
+  }
+
+  /** More for a parcel. By its order, because its slot may be another's by now. */
+  async addToParcel(userId: string, businessId: string, orderId: string, input: StaffOrderInput) {
+    const parcel = await this.openParcel(userId, businessId, orderId);
+    this.assertNotPrepaid(parcel.bill);
+    return this.placeAccepted(userId, businessId, parcel.tableId, input);
+  }
+
+  /** An open parcel, read under its lock. */
+  private async openParcel(userId: string, businessId: string, orderId: string) {
+    await this.businesses.assertOwns(userId, businessId);
+    await this.lockTable(businessId, orderId);
+    const order = await this.prisma.db.order.findFirst({
+      where: { id: orderId, businessId, table: { kind: "parcel" } },
+      include: { bill: { select: { paidAt: true } }, rounds: true },
+    });
+    if (!order) throw new NotFoundException("Parcel not found");
+    if (!OPEN_STATUSES.includes(order.status)) {
+      throw new ConflictException(
+        order.status === "cancelled"
+          ? "This parcel was cancelled and cannot be changed"
+          : "This parcel has been handed over and cannot be changed",
+      );
+    }
+    return order;
+  }
+
+  /** The bill a customer has paid is the one they keep. */
+  private assertNotPrepaid(bill: { paidAt: Date | null } | null): void {
+    if (bill?.paidAt) {
+      throw new ConflictException("This parcel is already paid. Undo the payment to change it");
+    }
+  }
+
+  async setCustomer(userId: string, businessId: string, orderId: string, input: ParcelCustomer) {
+    const parcel = await this.openParcel(userId, businessId, orderId);
+    const customerName = input.customerName === undefined ? undefined : input.customerName || null;
+    const customerPhone = input.customerPhone === undefined ? undefined : input.customerPhone || null;
+    await this.prisma.db.order.update({ where: { id: orderId }, data: { customerName, customerPhone } });
+    if (customerName !== undefined && customerName !== parcel.customerName) {
+      for (const round of parcel.rounds) await this.outdateKot(round);
+    }
+    return this.orderForBoard(businessId, orderId, "owner");
+  }
+
+  /**
+   * Takes the money for a parcel still being made.
+   *
+   * Only the bill knows. The order stays open, or the kitchen would lose it;
+   * handing it over is what settles it (see settlePrepaid).
+   */
+  async prepay(userId: string, businessId: string, orderId: string, mode: PaymentMode) {
+    const parcel = await this.openParcel(userId, businessId, orderId);
+    this.assertNotPrepaid(parcel.bill);
+    await this.prisma.db.$queryRaw`SELECT generate_bill(${orderId}::uuid, ${businessId}::uuid)`;
+    await this.prisma.db.bill.update({
+      where: { orderId },
+      data: { paymentMode: mode, paidAt: new Date() },
+    });
+    await this.logPayment(userId, businessId, orderId, "payment.taken", mode);
+    return this.orderForBoard(businessId, orderId, "owner");
+  }
+
+  /** Money given back, or taken by mistake. The parcel can be changed again. */
+  async undoPrepay(userId: string, businessId: string, orderId: string) {
+    const parcel = await this.openParcel(userId, businessId, orderId);
+    if (!parcel.bill?.paidAt) throw new ConflictException("This parcel has not been paid");
+    await this.prisma.db.bill.update({
+      where: { orderId },
+      data: { paymentMode: null, paidAt: null },
+    });
+    await this.logPayment(userId, businessId, orderId, "payment.undone");
+    return this.orderForBoard(businessId, orderId, "owner");
+  }
+
+  private async logPayment(
+    actorId: string, businessId: string, orderId: string, kind: string, mode?: PaymentMode,
+  ): Promise<void> {
+    await this.prisma.db.orderEvent.create({
+      data: { orderId, businessId, kind, actorId, data: mode ? { mode } : {} },
+    });
+  }
+
+  /** Handed over and already paid for: there is nothing left to collect. */
+  private async settlePrepaid(businessId: string, orderId: string): Promise<void> {
+    await this.prisma.db.order.updateMany({
+      where: { id: orderId, businessId, status: "completed", bill: { paidAt: { not: null } } },
+      data: { status: "paid", completedAt: new Date() },
+    });
+  }
+
+  /** Places a round and sends it to the kitchen, in the caller's transaction. */
+  private async placeAccepted(
+    userId: string,
+    businessId: string,
+    tableId: string,
+    input: StaffOrderInput,
+    about: { isRunning?: boolean; customerName?: string | null; customerPhone?: string | null } = {},
+  ) {
     const order = await this.insertRound(this.prisma.db, businessId, tableId, input.items);
     if (!order) throw new ConflictException("That order did not go through. Try again.");
 
@@ -490,8 +629,11 @@ export class OrdersService {
       select: { id: true },
     });
     // Before it is accepted, because that is what writes the KOT.
-    if (input.note) {
-      await this.prisma.db.order.update({ where: { id: order.id }, data: { note: input.note } });
+    if (input.note || Object.keys(about).length > 0) {
+      await this.prisma.db.order.update({
+        where: { id: order.id },
+        data: { ...about, note: input.note || undefined },
+      });
     }
     if (input.printKot) {
       return this.setRoundStatus(userId, businessId, order.id, round.id, "accepted");
@@ -518,7 +660,10 @@ export class OrdersService {
     await this.lockTable(businessId, orderId);
     const line = await this.prisma.db.orderItem.findFirst({
       where: { id: itemId, orderId, businessId },
-      include: { round: true, order: { select: { status: true, tableId: true } } },
+      include: {
+        round: true,
+        order: { select: { status: true, tableId: true, bill: { select: { paidAt: true } } } },
+      },
     });
     if (!line) throw new NotFoundException("That dish is no longer on the order");
     this.assertUnsettled(line.order.status);
@@ -560,6 +705,8 @@ export class OrdersService {
     if (quantity === undefined && unitPrice === undefined && !noted) {
       return this.orderForBoard(businessId, orderId, "owner");
     }
+
+    if (quantity !== undefined || unitPrice !== undefined) this.assertNotPrepaid(line.order.bill);
 
     await this.prisma.db.orderItem.update({
       where: { id: itemId },
@@ -617,6 +764,7 @@ export class OrdersService {
     printKot: boolean,
   ) {
     const line = await this.lineToChange(userId, businessId, orderId, itemId);
+    this.assertNotPrepaid(line.order.bill);
     const live = OPEN_STATUSES.includes(line.round.status);
     const left = await this.prisma.db.orderItem.findMany({
       where: { orderId, id: { not: itemId }, round: { status: { not: "cancelled" } } },
@@ -754,7 +902,12 @@ export class OrdersService {
 
     const order = await this.prisma.db.order.findFirst({
       where: { id: orderId, businessId },
-      select: { id: true, status: true, rounds: { select: { status: true } } },
+      select: {
+        id: true,
+        status: true,
+        rounds: { select: { status: true } },
+        bill: { select: { paidAt: true } },
+      },
     });
     if (!order) throw new NotFoundException("Order not found");
 
@@ -778,6 +931,8 @@ export class OrdersService {
     if (!canRoleSetStatus(role, order.status, next)) {
       throw new ForbiddenException(`You cannot move an order to ${next}`);
     }
+
+    if (next === "cancelled") this.assertNotPrepaid(order.bill);
 
     // Which live rounds this move actually applies to.
     //
@@ -844,6 +999,7 @@ export class OrdersService {
       );
     }
 
+    if (next === "completed" && order.bill?.paidAt) await this.settlePrepaid(businessId, orderId);
     const updated = await this.orderForBoard(businessId, orderId, role);
 
     // The diner's screen is listening on its table's topic. Nothing is
@@ -888,7 +1044,7 @@ export class OrdersService {
         id: true,
         status: true,
         seq: true,
-        order: { select: { status: true } },
+        order: { select: { status: true, bill: { select: { paidAt: true } } } },
       },
     });
     if (!round) throw new NotFoundException("Round not found");
@@ -914,6 +1070,8 @@ export class OrdersService {
       throw new ForbiddenException(`You cannot move a round to ${next}`);
     }
 
+    if (next === "cancelled") this.assertNotPrepaid(round.order.bill);
+
     await this.prisma.db.orderRound.update({
       where: { id: roundId },
       data: {
@@ -928,6 +1086,7 @@ export class OrdersService {
       },
     });
 
+    if (next === "completed" && round.order.bill?.paidAt) await this.settlePrepaid(businessId, orderId);
     const updated = await this.orderForBoard(businessId, orderId, role);
 
     // The table is told unconditionally, not only when the order's derived

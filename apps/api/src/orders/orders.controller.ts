@@ -17,11 +17,15 @@ import {
   editOrderItemSchema,
   markPaidSchema,
   orderNoteSchema,
+  parcelCustomerSchema,
+  parcelOrderSchema,
   printKotSchema,
   staffOrderSchema,
   type CancelOrderInput,
   type EditOrderItemInput,
   type MarkPaidInput,
+  type ParcelCustomer,
+  type ParcelOrderInput,
   type StaffOrderInput,
 } from "@menu/shared";
 import type { RequestUser } from "../auth/jwt.strategy";
@@ -323,5 +327,59 @@ export class StaffOrderController {
     @Body(new ZodBody(staffOrderSchema)) body: StaffOrderInput,
   ) {
     return this.orders.placeByStaff(user.id, bid, tid, body);
+  }
+}
+
+/** Orders to take away. Everything else about one is done as for any order. */
+@Controller("businesses/:bid/parcels")
+export class ParcelsController {
+  constructor(private readonly orders: OrdersService) {}
+
+  @Post()
+  place(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Body(new ZodBody(parcelOrderSchema)) body: ParcelOrderInput,
+  ) {
+    return this.orders.placeParcel(user.id, bid, body);
+  }
+
+  @Post(":id/rounds")
+  add(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodBody(staffOrderSchema)) body: StaffOrderInput,
+  ) {
+    return this.orders.addToParcel(user.id, bid, id, body);
+  }
+
+  @Patch(":id/customer")
+  setCustomer(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodBody(parcelCustomerSchema)) body: ParcelCustomer,
+  ) {
+    return this.orders.setCustomer(user.id, bid, id, body);
+  }
+
+  @Post(":id/payment")
+  prepay(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body(new ZodBody(markPaidSchema)) body: MarkPaidInput,
+  ) {
+    return this.orders.prepay(user.id, bid, id, body.mode);
+  }
+
+  @Post(":id/payment/undo")
+  undoPrepay(
+    @CurrentUser() user: RequestUser,
+    @Param("bid") bid: string,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return this.orders.undoPrepay(user.id, bid, id);
   }
 }

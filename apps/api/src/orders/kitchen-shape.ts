@@ -16,6 +16,8 @@ import type { AccessRole } from "@menu/shared";
  */
 const PRICE_KEYS = new Set([
   "unitPrice", "price", "taxRate", "lineTotal", "lineNet", "taxAmount", "total",
+  // Not money, but no more the kitchen's business than money is.
+  "customerPhone",
 ]);
 
 /**

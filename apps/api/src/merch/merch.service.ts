@@ -117,7 +117,7 @@ export class MerchService {
     const requestedTableIds = [...new Set(input.items.flatMap((i) => i.tableIds))];
     if (requestedTableIds.length > 0) {
       const owned = await this.prisma.db.table.count({
-        where: { id: { in: requestedTableIds }, businessId },
+        where: { id: { in: requestedTableIds }, businessId, kind: "table" },
       });
       if (owned !== requestedTableIds.length) {
         throw new BadRequestException("One of those tables is not yours");
