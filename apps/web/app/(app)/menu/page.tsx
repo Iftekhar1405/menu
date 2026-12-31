@@ -282,13 +282,31 @@ export default function MenuPage() {
           />
         ) : (
           <div className="space-y-8">
-            <Input
-              type="search"
-              aria-label="Search your dishes"
-              placeholder="Search your dishes"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+            {/* The list narrows as you type. The button is for whoever looks for
+                one: it puts the keyboard away, or opens the empty box. */}
+            <form
+              role="search"
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const box = e.currentTarget.querySelector("input");
+                if (searching) box?.blur();
+                else box?.focus();
+              }}
+            >
+              <div className="min-w-0 flex-1">
+                <Input
+                  type="search"
+                  aria-label="Search your dishes"
+                  placeholder="Search your dishes"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+              <Button type="submit" variant="primary">
+                Search
+              </Button>
+            </form>
             {searching && shown.length === 0 && (
               <p className="py-8 text-center text-[14px] text-muted">
                 Nothing on your menu matches “{query.trim()}”.

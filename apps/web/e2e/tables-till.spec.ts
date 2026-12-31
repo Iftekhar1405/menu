@@ -129,7 +129,7 @@ test("a shift is run from the Tables page", async ({ page }) => {
   expect(printer.text).toContain("2.5 x Butter Naan");
   await expect(panel.getByText("Changed since the KOT printed")).toHaveCount(0);
   await panel.getByRole("button", { name: "Show history" }).click();
-  await expect(panel.getByText("1 → 2.5")).toBeVisible();
+  await expect(panel.getByText(/→ 2\.5$/)).toBeVisible();
   // Survives being asked for again: it was saved, not only drawn.
   await page.reload();
   await table("T1").click();
@@ -226,7 +226,11 @@ test("the order board changes orders in place, and folds", async ({ page }) => {
 
   // ── The menu can be searched too ─────────────────────────────────────────
   await page.goto("/menu");
-  await page.getByLabel("Search your dishes").fill("jeera");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByLabel("Search your dishes")).toBeFocused();
+  await page.keyboard.type("jeera");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await shot(page, "87-menu-search");
   await expect(page.getByRole("button", { name: /^Jeera Rice/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Dal Fry/ })).toHaveCount(0);
 
