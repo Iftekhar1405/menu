@@ -29,7 +29,7 @@ const UNPRINTABLE = "[name not printable - see board]";
  * What is left of a name without a single letter is no name: "2" of "தோசை 2"
  * would only mislead.
  */
-function printable(clean: string, typed: string): string {
+export function printable(clean: string, typed: string): string {
   const plain = withoutSymbols(clean);
   const shown = toCp437(plain).trim();
   if (!needsRaster(plain) && (shown !== "" || typed.trim() === "")) return shown;
@@ -61,7 +61,7 @@ export function encodeKotPaper(
 }
 
 /** "23 Dec", in the shop's own day. */
-const dayOf = (iso: string) => formatTicketTime(iso).split(",")[0];
+export const dayOf = (iso: string) => formatTicketTime(iso).split(",")[0];
 
 class KotWriter {
   private readonly p = new EscPos().init();

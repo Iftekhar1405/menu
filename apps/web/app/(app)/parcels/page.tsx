@@ -6,7 +6,7 @@ import { statusLabel } from "@/lib/board-actions";
 import { isParcel, isPrepaid, placeIn, placeOf } from "@/lib/place";
 import { useBill } from "@/lib/printing/use-bill";
 import { usePrintProblems } from "@/lib/printing/use-print-problems";
-import { orderAmount, tableStatus } from "@/lib/table-status";
+import { orderAmount, standingItems, tableStatus } from "@/lib/table-status";
 import type { Order, OrderRound } from "@/lib/types";
 import { useConfirm } from "@/components/confirm";
 import { ServedToday } from "@/components/order/served-today";
@@ -200,7 +200,7 @@ function ParcelCard({
         </span>
         <span className="tnum mt-auto flex w-full items-center justify-between gap-2 pt-2 text-[15px] font-semibold">
           {formatMoney(orderAmount(order), currency)}
-          {prepaid ? <PaidTag /> : <span className="text-[12px]">{sumQuantity(order.items)} items</span>}
+          {prepaid ? <PaidTag /> : <span className="text-[12px]">{sumQuantity(standingItems(order))} items</span>}
         </span>
       </button>
       <div className="flex gap-1.5 px-2 pb-2">

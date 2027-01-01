@@ -104,3 +104,13 @@ export const CANCELLABLE_STATUS_LABEL: Record<CancellableStatus, string> = {
  * database carries the same range as a CHECK on `businesses`.
  */
 export const RUNNING_ORDER_WINDOW = { min: 5, max: 180, default: 45 } as const;
+
+/**
+ * How a shop's bills and kitchen tickets are laid out on paper. "classic" is
+ * the original, set in the printer's own letters; the rest are drawn (see
+ * escpos/paper-formats.ts).
+ */
+export const BILL_FORMATS = ["classic", "itemised", "compact", "bold"] as const;
+export type BillFormat = (typeof BILL_FORMATS)[number];
+export const KOT_FORMATS = ["classic", "ticket", "large", "compact"] as const;
+export type KotFormat = (typeof KOT_FORMATS)[number];

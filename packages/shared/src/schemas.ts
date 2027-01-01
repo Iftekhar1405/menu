@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
+  BILL_FORMATS,
   BUSINESS_TYPES,
   CANCELLABLE_STATUSES,
   CANCELLATION_REASONS,
   DIET_TAGS,
+  KOT_FORMATS,
   OTP_PURPOSES,
   RUNNING_ORDER_WINDOW,
   cancellationRemarkRequired,
@@ -107,6 +109,8 @@ export const businessUpdateSchema = z.object({
   themeAccent: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   themeFont: z.string().max(60).optional(),
   vanitySlug: vanitySlugSchema.nullish(),
+  billFormat: z.enum(BILL_FORMATS).optional(),
+  kotFormat: z.enum(KOT_FORMATS).optional(),
 
   cancellationEnabled: z.boolean().optional(),
   // Minutes, and capped at two hours. A window longer than that is not a

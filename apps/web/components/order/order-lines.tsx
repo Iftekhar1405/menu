@@ -126,7 +126,7 @@ function EditableLine({
           aria-label={`Remove ${full}`}
           title="Remove"
           onClick={() => void desk.removeItem(order, item)}
-          className="spring -mr-1.5 flex size-9 shrink-0 items-center justify-center rounded-lg text-[20px] leading-none text-[#B3261E] hover:bg-[rgba(179,38,30,0.1)] dark:text-[#F2B8B5]"
+          className="spring -mr-1.5 flex size-9 shrink-0 items-center justify-center rounded-lg text-[20px] leading-none text-[#B3261E] hover:bg-[rgba(179,38,30,0.1)] dark:text-[#F87171] dark:hover:bg-[rgba(248,113,113,0.12)]"
         >
           ×
         </button>

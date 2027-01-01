@@ -1,4 +1,5 @@
 import { sumQuantity } from "../quantity";
+import type { PaymentMode } from "../sales";
 import { EscPos } from "./bytes";
 import { centre, columnsFor, rule, twoCol, wrap, type PaperWidth } from "./layout";
 
@@ -85,6 +86,8 @@ export interface BillTicket {
   roundOff: string;
   total: string;
   receiptFooter: string | null;
+  /** Null until it is paid. Not every format names it. */
+  paymentMode?: PaymentMode | null;
   lines: BillLineTicket[];
 }
 
@@ -120,6 +123,21 @@ export function formatTicketClock(iso: string): string {
     minute: "2-digit",
     hour12: true,
   });
+}
+
+/** "31-12-26 22:34" */
+export function formatTicketStamp(iso: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "2-digit",
+    year: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const of = (type: string) => parts.find((p) => p.type === type)!.value;
+  return `${of("day")}-${of("month")}-${of("year")} ${of("hour")}:${of("minute")}`;
 }
 
 export function encodeTicket(t: Ticket, width: PaperWidth): Uint8Array {

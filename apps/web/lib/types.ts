@@ -1,7 +1,9 @@
 import type {
+  BillFormat,
   BusinessType,
   CancellableStatus,
   DietTag,
+  KotFormat,
   OrderStatus,
   PaymentMode,
   ThemeLayout,
@@ -36,6 +38,8 @@ export interface Business {
   themeLayout: ThemeLayout;
   themeAccent: string;
   themeFont: string;
+  billFormat: BillFormat;
+  kotFormat: KotFormat;
   cancellationEnabled: boolean;
   cancellationWindowMins: number;
   cancellationStatuses: CancellableStatus[];

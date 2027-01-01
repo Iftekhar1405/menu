@@ -6,13 +6,16 @@ import { api } from "@/lib/api-client";
 import { buildTimeline, type OrderEvent } from "@/lib/order-timeline";
 import type { useBill } from "@/lib/printing/use-bill";
 import { placeOf } from "@/lib/place";
+import { standingItems } from "@/lib/table-status";
 import type { Order } from "@/lib/types";
 import { OrderTimeline } from "@/components/order/timeline";
 import { Button } from "@/components/ui";
 
 /** An order's total from its lines, for one with no bill to read it off. */
 export function orderTotal(order: Order): string {
-  return String(order.items.reduce((sum, i) => sum + lineAmount(i.unitPrice ?? 0, i.quantity), 0));
+  // An order cancelled whole still says what it came to.
+  const items = order.status === "cancelled" ? order.items : standingItems(order);
+  return String(items.reduce((sum, i) => sum + lineAmount(i.unitPrice ?? 0, i.quantity), 0));
 }
 
 /** Paper from the shop's printer, or either document as a file. */
@@ -130,7 +133,7 @@ function ServedOrderRow({
             </span>
           ) : (
             <span className="text-[13px] text-muted">
-              {sumQuantity(order.items)} items
+              {sumQuantity(standingItems(order))} items
             </span>
           )}
           {order.bill?.paymentMode && (

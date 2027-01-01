@@ -40,11 +40,13 @@ export function billWhere(f: SalesFilter, businessId: string, tz: string): Prism
   if (f.menuItemId) {
     parts.push(Prisma.sql`EXISTS (
       SELECT 1 FROM order_items oi
+      JOIN order_rounds r ON r.id = oi.round_id AND r.status <> 'cancelled'
       WHERE oi.order_id = b.order_id AND oi.menu_item_id = ${f.menuItemId}::uuid)`);
   }
   if (f.categoryId) {
     parts.push(Prisma.sql`EXISTS (
       SELECT 1 FROM order_items oi JOIN menu_items mi ON mi.id = oi.menu_item_id
+      JOIN order_rounds r ON r.id = oi.round_id AND r.status <> 'cancelled'
       WHERE oi.order_id = b.order_id AND mi.category_id = ${f.categoryId}::uuid)`);
   }
 

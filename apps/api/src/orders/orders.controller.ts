@@ -280,9 +280,9 @@ export class OrdersController {
     @Param("bid") bid: string,
     @Param("id") id: string,
     @Param("rid") rid: string,
-    @Body(new ZodBody(statusSchema)) body: z.infer<typeof statusSchema>,
+    @Body(new ZodBody(orderStatusSchema)) body: z.infer<typeof orderStatusSchema>,
   ) {
-    return this.orders.setRoundStatus(user.id, bid, id, rid, body.status);
+    return this.orders.setRoundStatus(user.id, bid, id, rid, body.status, body.printKot);
   }
 
   /**

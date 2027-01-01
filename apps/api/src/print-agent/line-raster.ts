@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
-import { withoutDecoration, type RasterLine } from "@menu/shared";
+import { withoutDecoration, type Raster, type RasterLine } from "@menu/shared";
 import * as fontkit from "fontkit";
 
 /**
@@ -12,11 +12,13 @@ import * as fontkit from "fontkit";
  */
 const FONT_DIR = join(__dirname, "../../assets/fonts");
 
-let fonts: { latin: fontkit.Font; devanagari: fontkit.Font } | null = null;
+let fonts: { latin: fontkit.Font; devanagari: fontkit.Font; regular: fontkit.Font } | null = null;
 function loadFonts() {
   fonts ??= {
     latin: fontkit.openSync(join(FONT_DIR, "NotoSans-Bold.ttf")),
     devanagari: fontkit.openSync(join(FONT_DIR, "NotoSansDevanagari-Bold.ttf")),
+    // Latin and Devanagari both.
+    regular: fontkit.openSync(join(FONT_DIR, "NotoSansDevanagariFull-Regular.ttf")),
   };
   return fonts;
 }
@@ -33,17 +35,17 @@ export interface PlacedGlyph {
 const DEVANAGARI_RUN = /([\u0900-\u097F\uA8E0-\uA8FF\u200C\u200D]+)/u;
 
 /** The glyphs for one line, in font units, or null if a character has none. */
-export function shape(text: string): PlacedGlyph[] | null {
-  const { latin, devanagari } = loadFonts();
+export function shape(text: string, bold = true): PlacedGlyph[] | null {
+  const { latin, devanagari, regular } = loadFonts();
   const out: PlacedGlyph[] = [];
   for (const run of text.split(DEVANAGARI_RUN)) {
     if (run === "") continue;
-    const font = DEVANAGARI_RUN.test(run) ? devanagari : latin;
+    const font = !bold ? regular : DEVANAGARI_RUN.test(run) ? devanagari : latin;
     for (const ch of run) {
       if (!/\p{Cf}/u.test(ch) && !font.hasGlyphForCodePoint(ch.codePointAt(0)!)) return null;
     }
     const { glyphs, positions } = font.layout(run);
-    // Both fonts are 1000 units to the em, so their glyphs share a scale.
+    // Every font is 1000 units to the em, so the glyphs share a scale.
     glyphs.forEach((g, i) =>
       out.push({
         id: g.id,
@@ -57,14 +59,14 @@ export function shape(text: string): PlacedGlyph[] | null {
   return out;
 }
 
-const widthOf = (glyphs: PlacedGlyph[]) => glyphs.reduce((w, g) => w + g.advance, 0);
+export const widthOf = (glyphs: PlacedGlyph[]) => glyphs.reduce((w, g) => w + g.advance, 0);
 
 /** Whole syllables, so a hard break never parts a letter from its vowel sign. */
 const syllables = new Intl.Segmenter("hi", { granularity: "grapheme" });
 
 /** Lines no wider than `room` font units, breaking on spaces where possible. */
-function breakLines(text: string, room: number): string[] {
-  const fits = (s: string) => widthOf(shape(s)!) <= room;
+export function breakLines(text: string, room: number, bold = true): string[] {
+  const fits = (s: string) => widthOf(shape(s, bold)!) <= room;
   const lines: string[] = [];
   let line = "";
   for (const word of text.split(" ")) {
@@ -100,21 +102,29 @@ export const drawLine: RasterLine = (text, { dots, tall, align, indent }) => {
 
   const outlines = lines.map((l, row) => {
     const glyphs = shape(l)!;
-    let x = align === "center" ? (dots - widthOf(glyphs) * scale) / 2 : indent;
+    const x = align === "center" ? (dots - widthOf(glyphs) * scale) / 2 : indent;
     // Three quarters down leaves room for the signs under a letter.
-    const baseline = row * lineHeight + lineHeight * 0.72;
-    return glyphs
-      .map((g) => {
-        const at = `translate(${x + g.xOffset * scale} ${baseline - g.yOffset * scale}) scale(${scale} ${-scale})`;
-        x += g.advance * scale;
-        return g.outline === "" ? "" : `<path transform="${at}" d="${g.outline}"/>`;
-      })
-      .join("");
+    return outline(glyphs, x, row * lineHeight + lineHeight * 0.72, scale);
   });
+  return rasterise(outlines.join(""), dots, height);
+};
 
+/** One line of glyphs as SVG paths, starting at `x` and standing on `baseline`. */
+export function outline(glyphs: PlacedGlyph[], x: number, baseline: number, scale: number): string {
+  return glyphs
+    .map((g) => {
+      const at = `translate(${x + g.xOffset * scale} ${baseline - g.yOffset * scale}) scale(${scale} ${-scale})`;
+      x += g.advance * scale;
+      return g.outline === "" ? "" : `<path transform="${at}" d="${g.outline}"/>`;
+    })
+    .join("");
+}
+
+/** SVG content on white paper, as the printer's black and white dots. */
+export function rasterise(svg: string, dots: number, height: number): Raster {
   const { pixels } = new Resvg(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${dots}" height="${height}">` +
-      `<rect width="${dots}" height="${height}" fill="#fff"/>${outlines.join("")}</svg>`,
+      `<rect width="${dots}" height="${height}" fill="#fff"/>${svg}</svg>`,
     { font: { loadSystemFonts: false } },
   ).render();
 
@@ -125,4 +135,4 @@ export const drawLine: RasterLine = (text, { dots, tall, align, indent }) => {
     if (pixels[i * 4]! < 128) bits[Math.floor(i / 8)]! |= 0x80 >> (i % 8);
   }
   return { widthBytes, height, bits };
-};
+}

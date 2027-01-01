@@ -209,6 +209,10 @@ model Business {
   themeAccent  String       @default("#9A6700") @map("theme_accent")
   themeFont    String       @default("inter-fraunces") @map("theme_font")
 
+  /// Paper layouts: BILL_FORMATS and KOT_FORMATS in @menu/shared.
+  billFormat   String       @default("classic") @map("bill_format")
+  kotFormat    String       @default("classic") @map("kot_format")
+
   /// Phase 3: post-order Google review deep link.
   googlePlaceId String?     @map("google_place_id")
 

@@ -21,6 +21,8 @@ export interface ConfirmOptions {
   cancelLabel?: string;
   /** Destructive styling, and the default. */
   tone?: "danger" | "normal";
+  /** Smaller things to do instead, each with its own button. */
+  choices?: { id: string; label: string; detail: string }[];
   /** Something to print along with it. Starts as this device last left it. */
   tick?: { label: string; pref: PrintPref };
 }
@@ -28,6 +30,8 @@ export interface ConfirmOptions {
 export interface ConfirmAnswer {
   ok: boolean;
   ticked: boolean;
+  /** Which of the choices, or null for the action itself. */
+  choice: string | null;
 }
 
 type Resolver = (answer: ConfirmAnswer) => void;
@@ -86,8 +90,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const close = useCallback((ok: boolean) => {
-    resolver.current?.({ ok, ticked: ticked.current });
+  const close = useCallback((ok: boolean, choice: string | null = null) => {
+    resolver.current?.({ ok, ticked: ticked.current, choice });
     resolver.current = null;
     setOptions(null);
     // Put focus back where it came from, so a keyboard user is not dropped at
@@ -112,7 +116,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
         close(false);
         return;
       }
-      // A minimal focus trap. Two buttons, so cycling between them is enough.
+      // A minimal focus trap: from the last control back to the first.
       if (e.key === "Tab" && dialogRef.current) {
         const focusable = dialogRef.current.querySelectorAll<HTMLElement>("button, input");
         if (focusable.length === 0) return;
@@ -184,6 +188,19 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               >
                 {options.body}
               </p>
+            )}
+
+            {options.choices && options.choices.length > 0 && (
+              <ul className="mt-4 max-h-[40vh] divide-y divide-[color:var(--line)] overflow-y-auto rounded-xl border border-line">
+                {options.choices.map((c) => (
+                  <li key={c.id} className="flex items-center justify-between gap-3 py-2 pl-3.5 pr-2">
+                    <span className="min-w-0 text-[13px] leading-snug text-muted">{c.detail}</span>
+                    <Button variant="danger" className="text-[14px]" onClick={() => close(true, c.id)}>
+                      {c.label}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
             )}
 
             {options.tick && <Tick {...options.tick} onChange={onTick} />}

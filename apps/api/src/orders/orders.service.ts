@@ -1028,6 +1028,7 @@ export class OrdersService {
     orderId: string,
     roundId: string,
     next: OrderStatus,
+    printKot = true,
   ) {
     const { role } = await this.businesses.assertAccess(userId, businessId, {
       allow: ["owner", "kitchen"],
@@ -1072,7 +1073,7 @@ export class OrdersService {
 
     if (next === "cancelled") this.assertNotPrepaid(round.order.bill);
 
-    await this.prisma.db.orderRound.update({
+    const move = () => this.prisma.db.orderRound.update({
       where: { id: roundId },
       data: {
         status: next,
@@ -1085,6 +1086,7 @@ export class OrdersService {
           next === "completed" || next === "cancelled" ? new Date() : undefined,
       },
     });
+    await (printKot ? move() : this.withoutPaper(move));
 
     if (next === "completed" && round.order.bill?.paidAt) await this.settlePrepaid(businessId, orderId);
     const updated = await this.orderForBoard(businessId, orderId, role);

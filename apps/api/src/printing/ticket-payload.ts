@@ -91,6 +91,7 @@ export function billTicketFrom(bill: Bill, token: number): BillTicket {
     roundOff: bill.roundOff,
     total: bill.total,
     receiptFooter: bill.receiptFooter,
+    paymentMode: bill.paymentMode,
     lines: bill.lines.map((l) => ({
       name: l.name,
       variant: l.variant,

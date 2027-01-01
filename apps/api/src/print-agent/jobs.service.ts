@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import {
   applyVoids,
   encodeKotPaper,
+  encodePaper,
   type ClaimResponse,
   type JobRow,
   type JobsResponse,
@@ -21,6 +22,7 @@ import { fromFunction } from "../printing/pg-errors";
 import { billTicketFrom } from "../printing/ticket-payload";
 import type { Device } from "./device.guard";
 import { drawLine } from "./line-raster";
+import { drawRows } from "./row-raster";
 import type { Offer } from "./offer";
 import { LOOK_BACK_HOURS, askedAgain, loadTickets, numberOn, type Job, type Receipt } from "./tickets";
 
@@ -87,7 +89,7 @@ export class JobsService {
       SELECT 1 FROM print_stations
        WHERE id = ${device.stationId}::uuid AND business_id = ${device.businessId}::uuid
        FOR UPDATE`;
-    const { width } = await this.printer(device);
+    const printer = await this.printer(device);
 
     // The whole round: a KOT needs its voids, and a void its KOT. A bill has none.
     const round = await this.load(device, Prisma.sql`
@@ -139,7 +141,9 @@ export class JobsService {
     return {
       receiptId: receipt.id.toString(),
       attempt: receipt.attempt,
-      bytes: toBase64(encodeKotPaper({ ...paper, now: job.now.toISOString() }, width, drawLine)),
+      bytes: toBase64(
+        encodePaper({ ...paper, now: job.now.toISOString() }, printer, { line: drawLine, rows: drawRows }),
+      ),
     };
   }
 
@@ -210,7 +214,7 @@ export class JobsService {
       where: { id: device.stationId, businessId: device.businessId },
       select: {
         name: true,
-        business: { select: { name: true } },
+        business: { select: { name: true, billFormat: true, kotFormat: true } },
         outputs: { where: { job: "kitchen" }, select: { paperWidth: true } },
       },
     });
@@ -220,6 +224,8 @@ export class JobsService {
       width: output.paperWidth as PaperWidth,
       stationName: station.name,
       businessName: station.business.name,
+      billFormat: station.business.billFormat,
+      kotFormat: station.business.kotFormat,
     };
   }
 

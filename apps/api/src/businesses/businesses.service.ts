@@ -138,6 +138,8 @@ export class BusinessesService {
         ...(patch.themeAccent !== undefined && { themeAccent: patch.themeAccent }),
         ...(patch.themeFont !== undefined && { themeFont: patch.themeFont }),
         ...(patch.vanitySlug !== undefined && { vanitySlug: patch.vanitySlug }),
+        ...(patch.billFormat !== undefined && { billFormat: patch.billFormat }),
+        ...(patch.kotFormat !== undefined && { kotFormat: patch.kotFormat }),
         ...(patch.runningOrderEnabled !== undefined && {
           runningOrderEnabled: patch.runningOrderEnabled,
         }),

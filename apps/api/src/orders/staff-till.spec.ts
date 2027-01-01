@@ -175,6 +175,59 @@ describe("cancelling the order", () => {
   });
 });
 
+describe("cancelling one round", () => {
+  /** Two rounds of 360 each, the first served if asked. */
+  async function rounds(serveFirst: boolean) {
+    const a = await placed();
+    const b = await placed();
+    expect(b.id).toBe(a.id);
+    if (serveFirst) await call("PATCH", `/orders/${a.id}/rounds/${a.round.id}/status`, { status: "completed" });
+    return { id: a.id, first: a.round.id as string, second: b.round.id as string };
+  }
+  const cancel = (id: string, round: string, printKot = true) =>
+    call("PATCH", `/orders/${id}/rounds/${round}/status`, { status: "cancelled", printKot });
+
+  it("leaves the other round being made, and takes its money off a bill already made", async () => {
+    const o = await rounds(false);
+    expect((await bill(o.id)).total).toBe("720.00");
+    const r = await cancel(o.id, o.second);
+    expect(r.body.status).toBe("accepted");
+    expect((await call("GET", `/orders/${o.id}/bill/preview`)).body).toEqual({ total: "360.00" });
+    const b = await bill(o.id);
+    expect(b.total).toBe("360.00");
+    expect(b.lines).toMatchObject([{ name: "Naan", quantity: 2 }, { name: "Dal", quantity: 1 }]);
+  });
+
+  it("leaves a served round to be paid for, and the diner's total without the other", async () => {
+    const o = await rounds(true);
+    expect((await cancel(o.id, o.second)).body.status).toBe("completed");
+    const seen = (await v.admin.query("SELECT get_table_order($1) AS o", [table])).rows[0].o;
+    expect(Number(seen.total)).toBe(360);
+    expect(seen.items).toHaveLength(2);
+    const paid = await call("POST", `/orders/${o.id}/close`, { mode: "cash" });
+    expect(paid.body).toMatchObject({ order: { status: "paid" }, bill: { total: "360.00" } });
+  });
+
+  it("does the same when everything unserved is cancelled at once", async () => {
+    const o = await rounds(true);
+    expect((await call("PATCH", `/orders/${o.id}/status`, { status: "cancelled" })).body.status).toBe("completed");
+    expect((await bill(o.id)).total).toBe("360.00");
+  });
+
+  it.each([[true, 3], [false, 2]])("with the slip %s leaves %i tickets", async (printKot, tickets) => {
+    const o = await rounds(false);
+    await cancel(o.id, o.second, printKot);
+    expect(await paper(o.id)).toHaveLength(tickets);
+  });
+
+  it("refuses a round already served, and the kitchen", async () => {
+    const o = await rounds(true);
+    expect((await cancel(o.id, o.first)).status).toBe(409);
+    const r = await call("PATCH", `/orders/${o.id}/rounds/${o.second}/status`, { status: "cancelled" }, kitchen);
+    expect(r.status).toBe(403);
+  });
+});
+
 describe("closing the table", () => {
   it("shows the amount without making a bill", async () => {
     const o = await placed();

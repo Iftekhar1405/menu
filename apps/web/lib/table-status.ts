@@ -1,5 +1,5 @@
 import { lineAmount } from "@menu/shared";
-import type { Order } from "./types";
+import type { Order, OrderLine } from "./types";
 
 /** What a table is doing right now, as the Tables page shows it. */
 export type TableStatus = "free" | "new" | "kitchen" | "ready" | "served" | "paused";
@@ -40,6 +40,10 @@ export function tableStatus(isActive: boolean, orders: Order[]): TableStatus {
   }
 }
 
+/** The dishes still on an order: a cancelled round keeps its lines, and is not charged for. */
+export const standingItems = (order: Order): OrderLine[] =>
+  order.rounds.filter((r) => r.status !== "cancelled").flatMap((r) => r.items);
+
 /**
  * The bill's total once served. Before that the bill may predate the latest
  * round, so the lines are added up instead.
@@ -47,9 +51,6 @@ export function tableStatus(isActive: boolean, orders: Order[]): TableStatus {
 export function orderAmount(order: Order): string {
   if (order.status === "completed" && order.bill) return order.bill.total;
   return String(
-    order.rounds
-      .filter((r) => r.status !== "cancelled")
-      .flatMap((r) => r.items)
-      .reduce((sum, i) => sum + lineAmount(i.unitPrice ?? 0, i.quantity), 0),
+    standingItems(order).reduce((sum, i) => sum + lineAmount(i.unitPrice ?? 0, i.quantity), 0),
   );
 }

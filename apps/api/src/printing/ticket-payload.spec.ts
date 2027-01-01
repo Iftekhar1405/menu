@@ -218,6 +218,7 @@ describe("billTicketFrom", () => {
       roundOff: "0.00",
       total: "1290.00",
       receiptFooter: "Thank you",
+      paymentMode: null,
       lines: [
         { name: "Chicken Biryani", variant: "Full", quantity: 2, unitPrice: "320.00", lineTotal: "640.00" },
         { name: "Irani Chai", variant: null, quantity: 2, unitPrice: "30.00", lineTotal: "60.00" },

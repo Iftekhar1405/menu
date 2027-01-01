@@ -16,5 +16,6 @@ export * from "./escpos/raster";
 export * from "./print-agent";
 export * from "./print-problems";
 export * from "./escpos/kot-tickets";
+export * from "./escpos/paper-formats";
 export * from "./brand";
 export * from "./brand-mark";

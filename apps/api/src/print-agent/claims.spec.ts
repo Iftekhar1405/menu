@@ -112,6 +112,22 @@ describe("claiming a ticket", () => {
     expect(widest((await claim(kot)).text)).toBe(32);
   });
 
+  it("prints in the format the shop has chosen, and an unknown one as classic", async () => {
+    const { kot } = await naan();
+    const classic = (await attempt(kot, "failed")).text;
+    const choose = (f: string) => v.admin.query("UPDATE businesses SET kot_format = $2 WHERE id = $1", [v.biz, f]);
+    try {
+      await choose("ticket");
+      const drawn = (await attempt(kot, "failed")).bytes;
+      expect(drawn.includes(Buffer.from([0x1d, 0x76, 0x30]))).toBe(true);
+      expect(drawn.toString("latin1")).not.toContain("Naan");
+      await choose("from the future");
+      expect((await claim(kot)).text).toBe(classic);
+    } finally {
+      await choose("classic");
+    }
+  });
+
   it("draws a hindi name as dots", async () => {
     const plain = (await claim((await naan()).kot)).bytes;
     const hindi = (await claim((await v.fire([{ name: "पनीर टिक्का", quantity: 2 }])).kot)).bytes;

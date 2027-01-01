@@ -5,6 +5,7 @@ import { ApiError, api } from "@/lib/api-client";
 import { useSession } from "@/components/session";
 import { useConfirm } from "@/components/confirm";
 import { Banner, Button, Empty, Input } from "@/components/ui";
+import { FormatPicker } from "@/components/printing/format-picker";
 import { PairDialog } from "@/components/printing/pair-dialog";
 import { machineLabel, type PrinterPc } from "@/lib/printing/machine-label";
 
@@ -18,7 +19,7 @@ const TONE = {
 } as const;
 
 export default function PrintingSettingsPage() {
-  const { current } = useSession();
+  const { current, me } = useSession();
   const confirm = useConfirm();
 
   const [stations, setStations] = useState<PrinterPc[] | null>(null);
@@ -275,6 +276,18 @@ export default function PrintingSettingsPage() {
           </ul>
         )}
       </section>
+
+      {/* The layout is the owner's to choose, and the API holds to that. */}
+      {me?.role !== "kitchen" && (
+        <FormatPicker
+          paperWidth={
+            (stations?.find((s) => s.printsBills) ?? stations?.[0])?.outputs.find((o) => o.job === "kitchen")
+              ?.paperWidth === 58
+              ? 58
+              : 80
+          }
+        />
+      )}
 
       {pairing && (
         <PairDialog

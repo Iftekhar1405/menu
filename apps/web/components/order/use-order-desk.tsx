@@ -6,6 +6,7 @@ import { ApiError, api } from "@/lib/api-client";
 import type { Freshness } from "@/lib/freshness";
 import type { useBill } from "@/lib/printing/use-bill";
 import { finishesOrder } from "@/lib/board-actions";
+import { cancelQuestion } from "@/lib/cancel-question";
 import { isParcel, placeIn } from "@/lib/place";
 import type { Order, OrderLine, OrderRound } from "@/lib/types";
 import { useConfirmTick } from "@/components/confirm";
@@ -131,18 +132,25 @@ export function useOrderDesk({
     );
   }
 
+  /** The whole order, or one round of it that has not been served. */
   async function cancelOrder(order: Order) {
-    const { ok, ticked } = await confirmTick({
-      title: isParcel(order) ? `Cancel ${placeIn(order)}?` : `Cancel ${placeIn(order)}'s order?`,
-      body: `The kitchen stops work on it${isParcel(order) ? "" : " and the table is freed"}. This cannot be undone.`,
-      confirmLabel: "Cancel order",
+    const { round: only, ...ask } = cancelQuestion(order);
+    const { ok, ticked, choice } = await confirmTick({
+      ...ask,
       cancelLabel: "Keep it",
       tick: { label: "Print KOT", pref: "cancel-kot" },
     });
     if (!ok) return;
+    const round = choice ?? only;
     await during(order.id, () =>
-      write("cancel that order", () =>
-        api.patch<Order>(`${base}/${order.id}/status`, { status: "cancelled", printKot: ticked }),
+      write(round ? "cancel that round" : "cancel that order", async () =>
+        // With everything else served, this leaves the order waiting for its bill.
+        served(
+          await api.patch<Order>(`${base}/${order.id}/${round ? `rounds/${round}/` : ""}status`, {
+            status: "cancelled",
+            printKot: ticked,
+          }),
+        ),
       ),
     );
   }
