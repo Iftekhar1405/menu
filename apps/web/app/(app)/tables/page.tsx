@@ -25,7 +25,7 @@ import { isParcel, placeIn, placeOf } from "@/lib/place";
 import { statusLabel } from "@/lib/board-actions";
 import { useBill } from "@/lib/printing/use-bill";
 import { usePrintProblems } from "@/lib/printing/use-print-problems";
-import { orderAmount, tableStatus, type TableStatus } from "@/lib/table-status";
+import { elapsed, occupiedSince, orderAmount, tableStatus, type TableStatus } from "@/lib/table-status";
 import type { Order, OrderRound } from "@/lib/types";
 import { Banner, Button, Empty, Field, Input, Select, cx } from "@/components/ui";
 
@@ -63,6 +63,7 @@ export default function TablesPage() {
   const [viewing, setViewing] = useState<TableRow | null>(null);
   /** Adding, renaming, pausing and QR cards. Out of the way during service. */
   const [managing, setManaging] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const live = useTableOrders(current?.id);
   const paper = usePrintProblems(current?.id);
   const bill = useBill(current?.id);
@@ -89,7 +90,17 @@ export default function TablesPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(tick);
+  }, []);
+
   if (!current) return null;
+
+  function occupiedFor(orders: Order[] | undefined): string | undefined {
+    const since = occupiedSince(orders ?? []);
+    return since === null ? undefined : elapsed(since, now);
+  }
 
   function takeOrder(table: TableRow | "parcel") {
     setPlaced(null);
@@ -450,6 +461,7 @@ export default function TablesPage() {
             const status = live.orders || !table.isActive ? tableStatus(table.isActive, orders) : null;
             const look = STATUS_LOOK[status ?? "free"];
             const order = orders[0];
+            const occupied = occupiedFor(orders);
             return (
               <div key={table.id} className={cx("flex flex-col rounded-2xl border-2", look.card)}>
                 <button
@@ -467,6 +479,11 @@ export default function TablesPage() {
                       </>
                     )}
                   </span>
+                  {occupied && (
+                    <span className="tnum mt-0.5 block text-[12px] leading-tight" title="Time since the first order">
+                      {occupied}
+                    </span>
+                  )}
                   {!table.isActive && status !== "paused" && <span className="mt-0.5 block text-[11px]">Paused</span>}
                   {order && (
                     <span className="tnum mt-auto flex w-full items-baseline justify-between gap-2 pt-2 text-[15px] font-semibold">
@@ -599,6 +616,7 @@ export default function TablesPage() {
           problems={paper.problems}
           onReprint={(order, round) => void reprint(order, round)}
           title={`Table ${viewing.label}`}
+          occupied={occupiedFor(live.orders?.get(viewing.id))}
           canAdd={viewing.isActive}
           orders={live.orders && (live.orders.get(viewing.id) ?? [])}
           currency={current.currency}

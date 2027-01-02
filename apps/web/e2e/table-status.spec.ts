@@ -116,6 +116,20 @@ test("a table shows its status, and its current order behind the i", async ({ pa
   await shot(page, "75-manage-tables-phone", true);
   await page.getByRole("button", { name: "Done", exact: true }).click();
 
+  // ── How long it has been taken, and a bill that shuts the window ─────────
+  await db.query(
+    `UPDATE orders o SET placed_at = now() - interval '65 minutes' FROM tables t
+      WHERE t.id = o.table_id AND o.business_id = $1 AND t.label = 'T3'`, [biz]);
+  await expect(card("T3")).toContainText("1 h 05 min");
+  await info("T3").click();
+  await expect(sheet("T3")).toContainText("Occupied · 1 h 05 min");
+  const download = page.waitForEvent("download");
+  await sheet("T3").getByRole("button", { name: "Bill and close" }).click();
+  expect((await download).suggestedFilename()).toBe("bill-table-T3.pdf");
+  await expect(sheet("T3")).toHaveCount(0);
+  // Billed is not paid: the table is still taken.
+  await expect(card("T3")).not.toContainText("Free");
+
   await page.emulateMedia({ colorScheme: "dark" });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.evaluate(() => document.documentElement.classList.add("dark"));

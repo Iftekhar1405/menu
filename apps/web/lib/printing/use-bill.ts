@@ -10,7 +10,7 @@ import { billNotice } from "./bill";
 type Billed = { id: string } & (Parameters<typeof placeIn>[0] | { called: string });
 const nameOf = (order: Billed) => ("called" in order ? order.called : placeIn(order));
 
-/** An order's bill: on the shop's printer if it can be, as a PDF if not. */
+/** An order's bill: on the shop's printer if it can be, as a PDF if not. Both answer whether it got out. */
 export function useBill(businessId: string | undefined) {
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -21,26 +21,28 @@ export function useBill(businessId: string | undefined) {
   }, [notice]);
 
   const pdf = useCallback(
-    async (order: Billed, format: "bill" | "receipt" = "bill") => {
+    async (order: Billed, format: "bill" | "receipt" = "bill"): Promise<boolean> => {
       const path = `/businesses/${businessId}/orders/${order.id}/bill`;
       try {
         // Idempotent, and brings the bill up to date with the order.
         await api.post(path);
         await downloadFile(`${path}/pdf?format=${format}`, `${format}-${nameOf(order).replace(/[^\w-]+/g, "-")}.pdf`);
+        return true;
       } catch {
         setNotice(`Could not get the bill for ${nameOf(order)}. Try again.`);
+        return false;
       }
     },
     [businessId],
   );
 
   const print = useCallback(
-    async (order: Billed) => {
+    async (order: Billed): Promise<boolean> => {
       const sent = await api
         .post<BillPrintResult>(`/businesses/${businessId}/orders/${order.id}/bill/print`)
         .catch(() => null);
       if (sent) setNotice(billNotice(nameOf(order), sent));
-      if (!sent || sent.sentTo === null) await pdf(order);
+      return sent && sent.sentTo !== null ? true : pdf(order);
     },
     [businessId, pdf],
   );
