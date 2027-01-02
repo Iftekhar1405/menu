@@ -15,6 +15,7 @@ import { KotAction } from "@/components/order/kot-action";
 import { OrderLines } from "@/components/order/order-lines";
 import { OrderTimeline } from "@/components/order/timeline";
 import type { OrderDesk } from "@/components/order/use-order-desk";
+import { BillMenu } from "@/components/tables/bill-menu";
 import { Button, Sheet, SheetGrabber } from "@/components/ui";
 
 /** A table's order, and everything there is to do to it. */
@@ -237,22 +238,13 @@ function OrderDetails({
               {parcel ? "Cancel parcel" : "Cancel order"}
             </Button>
           )}
-          <Button
-            loading={desk.busy === `${order.id}:bill`}
+          <BillMenu
+            loading={desk.busy === `${order.id}:bill` || desk.busy === `${order.id}:pdf`}
             disabled={working}
-            onClick={() => void billAndClose()}
-          >
-            Bill and close
-          </Button>
-          <Button
-            variant="ghost"
-            title="Download the bill"
-            loading={desk.busy === `${order.id}:pdf`}
-            disabled={working}
-            onClick={() => void desk.billPdf(order)}
-          >
-            PDF
-          </Button>
+            onBill={() => void desk.printBill(order)}
+            onBillAndClose={() => void billAndClose()}
+            onPdf={() => void desk.billPdf(order)}
+          />
           {parcel && !served && !prepaid && (
             <Button disabled={working} onClick={() => void desk.takePayment(order)}>
               Take payment

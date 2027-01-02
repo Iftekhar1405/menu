@@ -123,9 +123,21 @@ test("a table shows its status, and its current order behind the i", async ({ pa
   await expect(card("T3")).toContainText("1 h 05 min");
   await info("T3").click();
   await expect(sheet("T3")).toContainText("Occupied · 1 h 05 min");
-  const download = page.waitForEvent("download");
-  await sheet("T3").getByRole("button", { name: "Bill and close" }).click();
-  expect((await download).suggestedFilename()).toBe("bill-table-T3.pdf");
+  const bill = async (choice: string) => {
+    await sheet("T3").getByRole("button", { name: "Bill", exact: true }).click();
+    const download = page.waitForEvent("download");
+    await sheet("T3").getByRole("menuitem", { name: choice, exact: true }).click();
+    expect((await download).suggestedFilename()).toBe("bill-table-T3.pdf");
+  };
+  // Escape shuts the menu and leaves the window.
+  await sheet("T3").getByRole("button", { name: "Bill", exact: true }).click();
+  await shot(page, "76-bill-menu");
+  await page.keyboard.press("Escape");
+  await expect(sheet("T3").getByRole("menu")).toHaveCount(0);
+  await bill("Bill");
+  await bill("Save as PDF");
+  await expect(sheet("T3")).toBeVisible();
+  await bill("Bill and close");
   await expect(sheet("T3")).toHaveCount(0);
   // Billed is not paid: the table is still taken.
   await expect(card("T3")).not.toContainText("Free");
