@@ -251,7 +251,7 @@ export default function SettingsPage() {
         </p>
         <Link
           href="/settings/staff"
-          className="spring mt-3 inline-flex h-9 items-center rounded-xl border border-line bg-surface px-3.5 text-[13px] font-medium text-ink hover:bg-raised active:scale-[0.985]"
+          className="spring mt-3 inline-flex h-9 items-center rounded-xl border border-line bg-surface px-3.5 text-[13px] font-medium text-ink hover:border-line-hover hover:bg-hover active:scale-[0.985]"
         >
           Manage kitchen staff
         </Link>
@@ -266,7 +266,7 @@ export default function SettingsPage() {
         </p>
         <Link
           href="/settings/printing"
-          className="spring mt-3 inline-flex h-9 items-center rounded-xl border border-line bg-surface px-3.5 text-[13px] font-medium text-ink hover:bg-raised active:scale-[0.985]"
+          className="spring mt-3 inline-flex h-9 items-center rounded-xl border border-line bg-surface px-3.5 text-[13px] font-medium text-ink hover:border-line-hover hover:bg-hover active:scale-[0.985]"
         >
           Manage printing
         </Link>
@@ -274,7 +274,7 @@ export default function SettingsPage() {
 
       {/* ── Danger zone ──────────────────────────────────────────────────── */}
       <section className="mt-12 rounded-2xl border border-[rgba(179,38,30,0.25)] bg-[rgba(179,38,30,0.04)] p-5">
-        <h2 className="mb-1 font-display text-[15px] font-semibold text-[#B3261E]">
+        <h2 className="mb-1 font-display text-[15px] font-semibold text-[#B3261E] dark:text-[#FCA5A5]">
           Warning
         </h2>
         <p className="text-[13.5px] leading-relaxed text-muted">
@@ -305,7 +305,7 @@ export default function SettingsPage() {
               setError("Could not delete account. Please contact support.");
             }
           }}
-          className="spring mt-4 inline-flex h-9 items-center rounded-xl border border-[rgba(179,38,30,0.3)] px-3.5 text-[13px] font-medium text-[#B3261E] hover:bg-[rgba(179,38,30,0.08)] active:scale-[0.985]"
+          className="spring mt-4 inline-flex h-9 items-center rounded-xl border border-[rgba(179,38,30,0.3)] px-3.5 text-[13px] font-medium text-[#B3261E] hover:bg-[rgba(179,38,30,0.1)] active:scale-[0.985] dark:border-[rgba(248,113,113,0.35)] dark:text-[#FCA5A5] dark:hover:bg-[rgba(248,113,113,0.12)]"
         >
           Delete account permanently
         </button>

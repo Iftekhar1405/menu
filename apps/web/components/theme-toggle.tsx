@@ -10,14 +10,18 @@ export function ThemeToggle() {
   const { mode, setMode } = useTheme();
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[12px] font-medium text-faint uppercase tracking-widest">Dark mode</span>
-        <div className="flex items-center gap-1 rounded-xl border border-line bg-raised p-0.5">
-          <ModeButton id="theme-light" value="light" current={mode} onSelect={setMode} label="Light" icon={<SunIcon />} />
-          <ModeButton id="theme-system" value="system" current={mode} onSelect={setMode} label="System" icon={<SystemIcon />} />
-          <ModeButton id="theme-dark" value="dark" current={mode} onSelect={setMode} label="Dark" icon={<MoonIcon />} />
-        </div>
+    <div className="flex items-center justify-between gap-2">
+      <span className="whitespace-nowrap text-[11.5px] font-semibold uppercase tracking-[0.09em] text-muted">
+        Theme
+      </span>
+      <div
+        role="group"
+        aria-label="Color mode"
+        className="flex items-center gap-0.5 rounded-xl border border-line bg-raised p-1"
+      >
+        <ModeButton id="theme-light" value="light" current={mode} onSelect={setMode} label="Light" icon={<SunIcon />} />
+        <ModeButton id="theme-system" value="system" current={mode} onSelect={setMode} label="System" icon={<SystemIcon />} />
+        <ModeButton id="theme-dark" value="dark" current={mode} onSelect={setMode} label="Dark" icon={<MoonIcon />} />
       </div>
     </div>
   );
@@ -50,8 +54,8 @@ function ModeButton({
       className={cx(
         "spring flex h-7 w-7 items-center justify-center rounded-lg text-[13px]",
         active
-          ? "bg-surface text-ink shadow-card"
-          : "text-faint hover:text-muted",
+          ? "bg-surface text-ink shadow-card ring-1 ring-[var(--line)]"
+          : "text-muted hover:bg-hover hover:text-ink",
       )}
     >
       {icon}

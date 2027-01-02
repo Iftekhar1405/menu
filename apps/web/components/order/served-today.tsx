@@ -34,12 +34,14 @@ export function ServedToday({
   currency,
   showMoney,
   bill,
+  compact = false,
 }: {
   orders: Order[];
   bill: ReturnType<typeof useBill>;
   businessId: string;
   currency: string;
   showMoney: boolean;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -51,17 +53,21 @@ export function ServedToday({
   }
 
   return (
-    <section className="mt-10">
+    <section className={compact ? "py-0.5" : "mt-10"}>
       <button
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-baseline justify-between gap-3 border-t border-line pt-5 text-left"
+        className={
+          compact
+            ? "group flex h-[30px] w-full items-center justify-between gap-3 rounded-lg px-1 text-left hover:bg-hover"
+            : "group flex w-full items-baseline justify-between gap-3 border-t border-line pt-5 text-left"
+        }
       >
         <span className="text-[13px] font-semibold uppercase tracking-[0.12em] text-faint">
           Earlier today
           <span className="tnum ml-2 text-ink">{orders.length}</span>
         </span>
-        <span className="text-[13px] text-muted">{open ? "Hide" : "Show"}</span>
+        <span className="text-[13px] text-muted group-hover:text-ink">{open ? "Hide" : "Show"}</span>
       </button>
 
       {open && (
@@ -128,7 +134,7 @@ function ServedOrderRow({
           <span className="text-[14px] font-medium">{placeOf(order)}</span>
           <span className="tnum text-[13px] text-faint">#{order.dailyNumber}</span>
           {order.status === "cancelled" ? (
-            <span className="rounded-full bg-[#FDF3F2] px-2 py-0.5 text-[12px] font-medium text-[#8C1D18]">
+            <span className="rounded-full bg-[#FDF3F2] px-2 py-0.5 text-[12px] font-medium text-[#8C1D18] dark:bg-[rgba(248,113,113,0.14)] dark:text-[#FCA5A5]">
               Cancelled
             </span>
           ) : (

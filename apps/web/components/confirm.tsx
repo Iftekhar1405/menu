@@ -161,7 +161,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           <div
             aria-hidden="true"
             onClick={() => close(false)}
-            className="animate-fade-in absolute inset-0 bg-[rgba(17,17,19,0.32)]"
+            className="animate-fade-in absolute inset-0 bg-[rgba(5,6,10,0.48)] backdrop-blur-[2px] dark:bg-[rgba(0,0,0,0.62)]"
           />
           <div
             ref={dialogRef}
@@ -172,7 +172,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             className="animate-sheet-up relative w-full rounded-t-[20px] bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] shadow-lift sm:max-w-[400px] sm:rounded-2xl sm:pb-5"
           >
             <div aria-hidden="true" className="mb-3 flex justify-center sm:hidden">
-              <div className="h-1 w-9 rounded-full bg-[rgba(17,17,19,0.16)]" />
+              <div className="h-1 w-9 rounded-full bg-line" />
             </div>
 
             <h2

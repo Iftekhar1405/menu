@@ -54,7 +54,7 @@ export default function AccountPage() {
           <li>
             <Link
               href="/change-pin"
-              className="spring flex h-[52px] items-center justify-between bg-surface px-5 text-[15px] text-ink hover:bg-[rgba(var(--accent-rgb),0.06)]"
+              className="spring flex h-[52px] items-center justify-between bg-surface px-5 text-[15px] text-ink hover:bg-[rgba(var(--accent-rgb),0.12)]"
             >
               Change PIN
               <span aria-hidden="true" className="text-faint">›</span>
@@ -65,7 +65,7 @@ export default function AccountPage() {
         <button
           type="button"
           onClick={() => void signOut()}
-          className="spring h-12 w-full rounded-2xl border border-line bg-surface text-[15px] text-muted hover:border-[var(--accent-soft)] hover:text-[var(--accent)]"
+          className="spring h-12 w-full rounded-2xl border border-line bg-surface text-[15px] text-muted hover:border-line-hover hover:bg-hover hover:text-ink"
         >
           Sign out
         </button>

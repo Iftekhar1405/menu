@@ -2,6 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core";
+import { CSS } from "@dnd-kit/utilities";
+import {
   canRoleSetStatus,
   deriveOrderStatus,
   formatMoney,
@@ -41,6 +54,15 @@ import type { Order, OrderRound } from "@/lib/types";
 
 type Status = OrderStatus;
 
+/** What is currently being dragged across columns on the board. */
+type ActiveDrag = {
+  order: Order;
+  rounds: OrderRound[];
+  fromStatus: Status;
+  targetStatus: Status;
+  targetLabel: string;
+};
+
 /** One board row = one order (one table). Cells hold that order's rounds per column. */
 type BoardRow = {
   order: Order;
@@ -70,7 +92,7 @@ function busyKey(orderId: string, roundId?: string): string {
 function chipClass(status: Status): string {
   const base =
     "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-[0.02em]";
-  if (status === "cancelled") return `${base} bg-[#FDF3F2] text-[#8C1D18]`;
+  if (status === "cancelled") return `${base} bg-[#FDF3F2] text-[#8C1D18] dark:bg-[rgba(248,113,113,0.14)] dark:text-[#FCA5A5]`;
   if (status === "ready") return `${base} bg-[var(--accent-soft)] text-[var(--accent-strong)]`;
   return `${base} bg-[var(--raised)] text-muted`;
 }
@@ -99,13 +121,18 @@ export default function OrdersPage() {
   const [past, setPast] = useState<Order[]>([]);
   /** Served, not settled — including yesterday's, which `past` never holds. */
   const [collect, setCollect] = useState<Order[]>([]);
-  /** Orders folded down to one line. */
-  const [folded, setFolded] = useState<Set<string>>(new Set());
+  /** Orders expanded from their default collapsed state. */
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   /** Which column the phone is showing. Ignored from `sm:` up. */
   const [lane, setLane] = useState<Status>("placed");
+  const [activeDrag, setActiveDrag] = useState<ActiveDrag | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+  );
 
   /*
    * `me` is still null for a beat while the session loads. Defaulting the gap
@@ -260,6 +287,69 @@ export default function OrdersPage() {
     }
   }
 
+  /**
+   * Moves every round in a dragged card forward to the next column.
+   *
+   * Applies optimistically so the card lands in the target column immediately,
+   * then sends one PATCH per round (matching the API's per-round route).
+   */
+  async function advanceCardRounds(order: Order, cardRounds: OrderRound[], status: Status) {
+    if (!current || cardRounds.length === 0) return;
+    if (cardRounds.length === 1) return advanceRound(order, cardRounds[0]!, status);
+    if (cardRounds.some((r) => finishesOrder(order.rounds, r.id, status))) {
+      return desk.closeTable(order);
+    }
+
+    const ids = new Set(cardRounds.map((r) => r.id));
+    setBusy(busyKey(order.id));
+    const written = fresh.current.mutating();
+
+    const rounds = order.rounds.map((r) => (ids.has(r.id) ? { ...r, status } : r));
+    const derived = deriveOrderStatus(rounds.map((r) => r.status));
+    setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, rounds, status: derived } : o)));
+
+    try {
+      await Promise.all(
+        cardRounds.map((r) =>
+          api.patch(
+            `/businesses/${current.id}/orders/${order.id}/rounds/${r.id}/status`,
+            { status },
+          ),
+        ),
+      );
+    } catch {
+      // Swallowed on purpose: a refused move is corrected by the reload.
+    } finally {
+      written();
+      setBusy(null);
+      await load();
+    }
+  }
+
+  function handleDragStart(event: DragStartEvent) {
+    const data = event.active.data.current as
+      | { order: Order; rounds: OrderRound[]; fromStatus: Status }
+      | undefined;
+    if (!data) return;
+    const next = nextActionFor(role, data.fromStatus);
+    if (!next || !columns.some((c) => c.status === next.status)) return;
+    setActiveDrag({
+      order: data.order,
+      rounds: data.rounds,
+      fromStatus: data.fromStatus,
+      targetStatus: next.status,
+      targetLabel: next.label,
+    });
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const drag = activeDrag;
+    setActiveDrag(null);
+    if (!drag || !event.over) return;
+    if (event.over.id !== drag.targetStatus) return;
+    void advanceCardRounds(drag.order, drag.rounds, drag.targetStatus);
+  }
+
   /** For a KOT the kitchen has and has lost. One that never printed needs no asking. */
   async function reprint(order: Order, round: OrderRound) {
     const ok = await confirm({
@@ -271,27 +361,30 @@ export default function OrdersPage() {
     if (ok) await paper.printAgain({ roundId: round.id }).catch(() => undefined);
   }
 
-  function fold(id: string) {
-    setFolded((prev) => {
+  function toggleExpand(id: string) {
+    setExpanded((prev) => {
       const next = new Set(prev);
       if (!next.delete(id)) next.add(id);
       return next;
     });
   }
-  const allFolded = rows.length > 0 && rows.every((r) => folded.has(r.order.id));
+  const allExpanded = rows.length > 0 && rows.every((r) => expanded.has(r.order.id));
 
   const gridCols =
-    "sm:grid sm:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))] sm:gap-4 lg:gap-5";
+    "sm:grid sm:[grid-template-columns:repeat(var(--cols),minmax(0,1fr))] sm:gap-3 lg:gap-4";
 
   return (
-    <div className="px-5 py-8 sm:px-6 sm:py-10 lg:px-10 lg:py-12">
-      <header className="mb-6 flex items-baseline justify-between gap-4 sm:mb-8">
-        <div>
-          <h1 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-[30px]">
+    <div
+      data-fixed-header
+      className="px-4 py-5 sm:px-5 sm:py-6 lg:flex lg:h-full lg:flex-col lg:overflow-hidden lg:px-6 lg:py-5"
+    >
+      <header className="mb-4 flex shrink-0 items-baseline justify-between gap-4 border-b border-line pb-3.5">
+        <div className="min-w-0">
+          <h1 className="text-[24px] font-semibold leading-tight tracking-tight sm:text-[28px]">
             Orders
           </h1>
-          <p className="mt-1 text-[14.5px] text-muted">
-            Updates every few seconds. Leave this open during service.
+          <p className="mt-0.5 text-[13.5px] text-muted">
+            Updates every few seconds. Click a card&apos;s empty space to expand, or drag to the next column.
           </p>
         </div>
         <span className="flex shrink-0 items-center gap-3">
@@ -299,19 +392,23 @@ export default function OrdersPage() {
           {rows.length > 0 && (
             <Button
               size="sm"
-              onClick={() => setFolded(allFolded ? new Set() : new Set(rows.map((r) => r.order.id)))}
+              onClick={() =>
+                setExpanded(allExpanded ? new Set() : new Set(rows.map((r) => r.order.id)))
+              }
             >
-              {allFolded ? "Expand all" : "Collapse all"}
+              {allExpanded ? "Collapse all" : "Expand all"}
             </Button>
           )}
         </span>
       </header>
 
-      <ProblemsStrip
-        problems={paper.problems}
-        onPrintAgain={paper.printAgain}
-        onDismiss={paper.dismiss}
-      />
+      <div className="shrink-0">
+        <ProblemsStrip
+          problems={paper.problems}
+          onPrintAgain={paper.printAgain}
+          onDismiss={paper.dismiss}
+        />
+      </div>
 
       {loading ? (
         <p className="text-[14px] text-faint">Loading…</p>
@@ -325,7 +422,7 @@ export default function OrdersPage() {
           Nothing cooking right now.
         </p>
       ) : (
-        <>
+        <div className="scroll-quiet min-h-0 flex-1 lg:overflow-y-auto lg:pr-1">
           {/* Phone: one column at a time, chosen from a segmented control. */}
           <div className="mb-4 sm:hidden">
             <Segmented
@@ -344,87 +441,146 @@ export default function OrdersPage() {
             />
           </div>
 
-          <div style={{ "--cols": columns.length } as React.CSSProperties}>
-            {/* Column headings, once, above all rows. */}
-            <div className={cx("mb-2.5 hidden", gridCols)}>
-              {columns.map((column) => (
-                <h2
-                  key={column.status}
-                  className="flex items-baseline gap-2 text-[13px] font-semibold uppercase tracking-[0.12em] text-faint"
-                >
-                  {column.title}
-                  <span className="tnum text-ink">{counts.get(column.status) ?? 0}</span>
-                </h2>
-              ))}
-            </div>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={pointerWithin}
+            onDragStart={handleDragStart}
+            onDragCancel={() => setActiveDrag(null)}
+            onDragEnd={handleDragEnd}
+          >
+            <div style={{ "--cols": columns.length } as React.CSSProperties}>
+              {/* Column headings, sticky inside the independently scrolling board. */}
+              <div className={cx("sticky top-0 z-20 mb-2.5 hidden bg-paper pb-1.5 pt-1", gridCols)}>
+                {columns.map((column) => (
+                  <h2
+                    key={column.status}
+                    className={cx(
+                      "spring flex items-baseline gap-2 rounded-lg px-1.5 py-0.5 text-[12.5px] font-semibold uppercase tracking-[0.12em]",
+                      activeDrag?.targetStatus === column.status
+                        ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                        : "text-faint",
+                    )}
+                  >
+                    {column.title}
+                    <span className="tnum text-ink">{counts.get(column.status) ?? 0}</span>
+                  </h2>
+                ))}
+              </div>
 
-            <div className="space-y-3 sm:space-y-4">
-              {rows.map(({ order, cells, primary }) => (
+              <div className="relative min-h-[240px] pb-4">
+                {/* Full-height column drop zone overlay — shown only while dragging. */}
                 <div
-                  key={order.id}
-                  // Phone: only rows with something in the active lane.
-                  className={cx(gridCols, cells.has(lane) ? "grid" : "hidden sm:grid")}
+                  aria-hidden={!activeDrag}
+                  className={cx(
+                    "pointer-events-none absolute inset-0 z-10 hidden",
+                    gridCols,
+                    activeDrag && "sm:grid",
+                  )}
                 >
                   {columns.map((column) => {
-                    const rounds = cells.get(column.status);
-                    if (!rounds) {
-                      return <div key={column.status} className="hidden sm:block" />;
-                    }
+                    const isTarget = activeDrag?.targetStatus === column.status;
                     return (
-                      <div
+                      <ColumnDropZone
                         key={column.status}
-                        className={column.status === lane ? "block" : "hidden sm:block"}
-                      >
-                        <OrderCard
-                          order={order}
-                          rounds={rounds}
-                          now={now}
-                          currency={current.currency}
-                          busy={busy ?? desk.busy}
-                          businessId={current.id}
-                          role={role}
-                          showMoney={showsMoney(role)}
-                          primary={column.status === primary}
-                          problems={paper.problems}
-                          onReprint={paper.machines > 0 ? (round) => void reprint(order, round) : null}
-                          onPrintAgain={(p) =>
-                            void paper.printAgain({ eventId: p.eventId }).catch(() => undefined)
-                          }
-                          onAdvanceRound={(round, status) =>
-                            void advanceRound(order, round, status)
-                          }
-                          onServeAll={() => void desk.closeTable(order)}
-                          desk={role === "owner" ? desk : null}
-                          folded={folded.has(order.id)}
-                          onFold={() => fold(order.id)}
-                        />
-                      </div>
+                        status={column.status}
+                        title={column.title}
+                        active={isTarget}
+                        label={isTarget ? `Drop to ${activeDrag.targetLabel.toLowerCase()}` : ""}
+                      />
                     );
                   })}
                 </div>
-              ))}
+
+                <div className="space-y-2.5 sm:space-y-3">
+                  {rows.map(({ order, cells, primary }) => (
+                    <div
+                      key={order.id}
+                      // Phone: only rows with something in the active lane.
+                      className={cx(gridCols, cells.has(lane) ? "grid" : "hidden sm:grid")}
+                    >
+                      {columns.map((column) => {
+                        const rounds = cells.get(column.status);
+                        if (!rounds) {
+                          return <div key={column.status} className="hidden sm:block" />;
+                        }
+                        const next = nextActionFor(role, column.status);
+                        const hasNextColumn =
+                          next !== null && columns.some((c) => c.status === next.status);
+                        const orderBusy = (busy ?? desk.busy) !== null && (busy ?? desk.busy)!.startsWith(order.id);
+                        return (
+                          <div
+                            key={column.status}
+                            className={column.status === lane ? "block" : "hidden sm:block"}
+                          >
+                            <DraggableOrderCard
+                              order={order}
+                              rounds={rounds}
+                              columnStatus={column.status}
+                              canDrag={hasNextColumn && !orderBusy}
+                              now={now}
+                              currency={current.currency}
+                              busy={busy ?? desk.busy}
+                              businessId={current.id}
+                              role={role}
+                              showMoney={showsMoney(role)}
+                              primary={column.status === primary}
+                              problems={paper.problems}
+                              onReprint={paper.machines > 0 ? (round) => void reprint(order, round) : null}
+                              onPrintAgain={(p) =>
+                                void paper.printAgain({ eventId: p.eventId }).catch(() => undefined)
+                              }
+                              onAdvanceRound={(round, status) =>
+                                void advanceRound(order, round, status)
+                              }
+                              onServeAll={() => void desk.closeTable(order)}
+                              desk={role === "owner" ? desk : null}
+                              folded={!expanded.has(order.id)}
+                              onFold={() => toggleExpand(order.id)}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
-          </div>
-        </>
+
+            <DragOverlay dropAnimation={null}>
+              {activeDrag && (
+                <DragCardPreview
+                  drag={activeDrag}
+                  currency={current.currency}
+                  showMoney={showsMoney(role)}
+                />
+              )}
+            </DragOverlay>
+          </DndContext>
+        </div>
       )}
 
-      {collect.length > 0 && (
-        <ToCollect
-          orders={collect}
-          currency={current.currency}
-          busy={desk.busy}
-          onPay={(order) => void desk.closeTable(order)}
-        />
-      )}
+      {(collect.length > 0 || past.length > 0) && (
+        <div className="scroll-quiet mt-2 max-h-[34vh] shrink-0 overflow-y-auto border-t border-line pt-1.5">
+          {collect.length > 0 && (
+            <ToCollect
+              orders={collect}
+              currency={current.currency}
+              busy={desk.busy}
+              onPay={(order) => void desk.closeTable(order)}
+            />
+          )}
 
-      {past.length > 0 && (
-        <ServedToday
-          orders={past}
-          bill={bill}
-          businessId={current.id}
-          currency={current.currency}
-          showMoney={showsMoney(role)}
-        />
+          {past.length > 0 && (
+            <ServedToday
+              orders={past}
+              bill={bill}
+              businessId={current.id}
+              currency={current.currency}
+              showMoney={showsMoney(role)}
+              compact
+            />
+          )}
+        </div>
       )}
 
       {desk.dialogs}
@@ -451,20 +607,20 @@ function ToCollect({
   busy: string | null;
   onPay: (order: Order) => void;
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   return (
-    <section className="mt-10">
+    <section className="py-0.5">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-baseline justify-between gap-3 border-t border-line pt-5 text-left"
+        className="group flex h-[30px] w-full items-center justify-between gap-3 rounded-lg px-1 text-left hover:bg-hover"
       >
         <h2 className="text-[13px] font-semibold uppercase tracking-[0.12em] text-faint">
           To collect
           <span className="tnum ml-2 text-ink">{orders.length}</span>
         </h2>
-        <span className="text-[13px] text-muted">{open ? "Hide" : "Show"}</span>
+        <span className="text-[13px] text-muted group-hover:text-ink">{open ? "Hide" : "Show"}</span>
       </button>
 
       <ul className="mt-4 space-y-2" hidden={!open}>
@@ -502,25 +658,87 @@ function ToCollect({
  * Whole-table acts (Cancel, Serve all, Bill) live on the order's `primary`
  * card only — the leftmost one — so they are not repeated on every card.
  */
-function OrderCard({
-  order,
-  rounds,
-  now,
-  currency,
-  busy,
-  businessId,
-  role,
-  showMoney,
-  primary,
-  problems,
-  onReprint,
-  onPrintAgain,
-  onAdvanceRound,
-  onServeAll,
-  desk,
-  folded,
-  onFold,
+function ColumnDropZone({
+  status,
+  title,
+  active,
+  label,
 }: {
+  status: Status;
+  title: string;
+  active: boolean;
+  label: string;
+}) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: status,
+    disabled: !active,
+  });
+
+  if (!active) return <div ref={setNodeRef} />;
+
+  return (
+    <div
+      ref={setNodeRef}
+      aria-label={`Drop into ${title}`}
+      className={cx(
+        "spring flex h-full min-h-[200px] items-start justify-center rounded-2xl border-2 border-dashed p-3 pt-10",
+        isOver
+          ? "border-[var(--accent)] bg-[var(--accent-soft)]/85 shadow-lift ring-2 ring-[var(--accent)]"
+          : "border-[var(--accent)]/70 bg-[var(--accent-soft)]/45",
+      )}
+    >
+      <span
+        className={cx(
+          "rounded-full px-3 py-1 text-[12px] font-semibold shadow-card",
+          isOver
+            ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+            : "bg-surface text-[var(--accent-strong)]",
+        )}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
+function DragCardPreview({
+  drag,
+  currency,
+  showMoney,
+}: {
+  drag: ActiveDrag;
+  currency: string;
+  showMoney: boolean;
+}) {
+  const itemCount = drag.rounds
+    .flatMap((r) => r.items)
+    .reduce((sum, i) => sum + i.quantity, 0);
+  const total = drag.rounds
+    .flatMap((r) => r.items)
+    .reduce((sum, i) => sum + lineAmount(i.unitPrice ?? 0, i.quantity), 0);
+
+  return (
+    <div className="w-[220px] rotate-[1.5deg] cursor-grabbing rounded-2xl border-2 border-[var(--accent)] bg-surface p-3.5 shadow-lift">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="truncate font-display text-[15px] font-semibold text-ink">
+          {placeOf(drag.order)}
+        </span>
+        {!isParcel(drag.order) && (
+          <span className="tnum shrink-0 text-[12px] text-faint">#{drag.order.dailyNumber}</span>
+        )}
+      </div>
+      <p className="mt-1 text-[12.5px] text-muted">
+        {itemCount} item{itemCount === 1 ? "" : "s"}
+        {showMoney && ` · ${formatMoney(String(total), currency)}`}
+      </p>
+      <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--accent-strong)]">
+        → {drag.targetLabel}
+      </p>
+    </div>
+  );
+}
+
+type OrderCardProps = {
   order: Order;
   rounds: OrderRound[];
   now: number;
@@ -541,7 +759,67 @@ function OrderCard({
   desk: OrderDesk | null;
   folded: boolean;
   onFold: () => void;
-}) {
+};
+
+function DraggableOrderCard({
+  columnStatus,
+  canDrag,
+  ...props
+}: OrderCardProps & { columnStatus: Status; canDrag: boolean }) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: `${props.order.id}:${columnStatus}`,
+    data: { order: props.order, rounds: props.rounds, fromStatus: columnStatus },
+    disabled: !canDrag,
+  });
+
+  const dragHandle = canDrag ? (
+    <button
+      type="button"
+      {...attributes}
+      {...listeners}
+      title="Drag to next column"
+      aria-label={`Drag ${placeOf(props.order)} to next column`}
+      className="spring -ml-1 hidden h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-faint hover:bg-hover hover:text-ink active:cursor-grabbing sm:flex"
+    >
+      <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
+        <circle cx="2" cy="3" r="1.4" /><circle cx="8" cy="3" r="1.4" />
+        <circle cx="2" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" />
+        <circle cx="2" cy="13" r="1.4" /><circle cx="8" cy="13" r="1.4" />
+      </svg>
+    </button>
+  ) : null;
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={isDragging ? undefined : { transform: CSS.Translate.toString(transform) }}
+      className={cx(isDragging && "opacity-35")}
+    >
+      <OrderCard {...props} dragHandle={dragHandle} />
+    </div>
+  );
+}
+
+function OrderCard({
+  order,
+  rounds,
+  now,
+  currency,
+  busy,
+  businessId,
+  role,
+  showMoney,
+  primary,
+  problems,
+  onReprint,
+  onPrintAgain,
+  onAdvanceRound,
+  onServeAll,
+  desk,
+  folded,
+  onFold,
+  dragHandle,
+}: OrderCardProps & { dragHandle?: React.ReactNode }) {
   const [openTimeline, setOpenTimeline] = useState(false);
   const [events, setEvents] = useState<OrderEvent[] | null>(null);
 
@@ -577,34 +855,42 @@ function OrderCard({
     .flatMap((r) => r.items)
     .reduce((sum, i) => sum + lineAmount(i.unitPrice ?? 0, i.quantity), 0);
 
+  function onCardClick(e: React.MouseEvent<HTMLElement>) {
+    const target = e.target as HTMLElement;
+    if (target.closest('button, a, input, select, textarea, label, [role="button"]')) return;
+    onFold();
+  }
+
   return (
     <article
+      onClick={onCardClick}
       className={cx(
-        "rounded-2xl border bg-surface p-4 shadow-card",
+        "spring cursor-pointer rounded-2xl border bg-surface p-3 shadow-card hover:border-line-hover",
         order.isRunning ? "border-[color:var(--accent)] ring-1 ring-[color:var(--accent)]" : "border-line",
       )}
     >
-      <header className="flex items-baseline justify-between gap-3">
+      <header className="mb-1 flex items-start gap-1">
+        {dragHandle}
         <button
           type="button"
           onClick={onFold}
           aria-expanded={!folded}
-          className="-my-2 flex min-h-10 min-w-0 flex-1 items-center justify-between gap-3 text-left"
+          className="spring flex min-h-9 min-w-0 flex-1 flex-col items-start gap-1 rounded-xl px-1.5 py-1 text-left hover:bg-hover"
         >
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-            <h3 className="min-w-0 break-words font-display text-[16px] font-semibold">
+          <span className="flex w-full min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+            <h3 className="min-w-0 font-display text-[15.5px] font-semibold leading-snug">
               {isParcel(order) ? <ParcelName order={order} /> : placeOf(order)}
             </h3>
-            {order.isRunning && (
-              <span className="shrink-0 rounded-full bg-[color:var(--accent)] px-2 py-0.5 text-[11px] font-semibold text-white">
-                Running order
-              </span>
-            )}
+            <span className="tnum shrink-0 whitespace-nowrap text-[12px] text-faint">
+              {!isParcel(order) && `#${order.dailyNumber} · `}{elapsed(Date.parse(order.placedAt), now)}
+              <span aria-hidden className="ml-1">{folded ? "▾" : "▴"}</span>
+            </span>
           </span>
-          <span className="tnum shrink-0 text-[13px] text-faint">
-            {!isParcel(order) && `#${order.dailyNumber} · `}{elapsed(Date.parse(order.placedAt), now)}
-            <span aria-hidden className="ml-1.5">{folded ? "▾" : "▴"}</span>
-          </span>
+          {order.isRunning && (
+            <span className="shrink-0 rounded-full bg-[color:var(--accent)] px-2 py-0.5 text-[11px] font-semibold leading-tight text-[var(--accent-fg)]">
+              Running order
+            </span>
+          )}
         </button>
       </header>
 
@@ -719,20 +1005,21 @@ function OrderCard({
       )}
 
       {(showMoney || primary || (solo && soloAction)) && (
-        <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+        <footer className={cx("flex flex-wrap items-center justify-between gap-1.5 border-t border-line", folded ? "mt-2 pt-2" : "mt-3 pt-2.5")}>
           {showMoney && (
-            <span className="tnum text-[15px] font-semibold">
+            <span className="tnum text-[14px] font-semibold">
               {formatMoney(String(total), currency)}
             </span>
           )}
           {primary && desk && (
-              <span className="ml-auto flex gap-1">
-                <Button variant="ghost" size="sm" onClick={() => void desk.billPdf(order)} disabled={working} title="Download the bill">
+              <span className="ml-auto flex gap-0.5">
+                <Button variant="ghost" size="sm" className="h-8 px-2 text-[12px]" onClick={() => void desk.billPdf(order)} disabled={working} title="Download the bill">
                   PDF
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
+                  className="h-8 px-2 text-[12px]"
                   onClick={() => void desk.printBill(order)}
                   loading={busy === `${order.id}:bill`}
                   disabled={working}
@@ -741,8 +1028,8 @@ function OrderCard({
                 </Button>
               </span>
           )}
-          {/* Whatever does not fit a narrow column takes the next line, whole. */}
-          <span className="flex w-full flex-wrap gap-1.5 [&>*]:flex-1 [&>*]:whitespace-nowrap [&>*]:px-2">
+          {/* Compact row when buttons fit; wraps neatly on narrower columns. */}
+          <span className="flex w-full flex-wrap gap-1.5 [&>*]:min-w-[68px] [&>*]:flex-1 [&>*]:whitespace-nowrap [&>*]:px-2">
             {primary && !prepaid && canRoleSetStatus(role, order.status, "cancelled") && (
               <Button variant="danger" size="sm" onClick={() => void desk?.cancelOrder(order)} disabled={working}>
                 Cancel

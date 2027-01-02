@@ -45,6 +45,7 @@ export default function MenuPage() {
   const [error, setError] = useState<string | null>(null);
   const [newCategory, setNewCategory] = useState("");
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     if (!current) return;
@@ -105,7 +106,21 @@ export default function MenuPage() {
     }
   }
 
+  function toggleExpanded(id: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
   function addDish(categoryId: string) {
+    setExpanded((prev) => {
+      if (prev.has(categoryId)) return prev;
+      const next = new Set(prev);
+      next.add(categoryId);
+      return next;
+    });
     setDraft(emptyDraft(categoryId));
     setDraftIsNew(true);
     setSheetError(null);
@@ -242,172 +257,218 @@ export default function MenuPage() {
   }
 
   return (
-    <div className="xl:grid xl:min-h-[100dvh] xl:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="mx-auto w-full max-w-2xl px-5 py-8 sm:px-6 sm:py-10 lg:px-10 lg:py-12">
-        <header className="mb-6 flex items-start justify-between gap-4 sm:mb-8">
-          <div className="min-w-0">
-            <h1 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-[30px]">
-              Menu
-            </h1>
-            <p className="mt-1 text-[14.5px] text-muted">
-              Changes go live as soon as you save.
-            </p>
-          </div>
-          {/* Below `xl` there is no room for the rail beside the builder, so
-              the preview moves behind a button. */}
-          <div className="flex shrink-0 flex-wrap justify-end gap-2">
-            <div className="xl:hidden">
-              <PreviewButton menu={previewMenu} />
+    <div className="xl:grid xl:h-full xl:overflow-hidden xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="flex min-h-0 flex-col xl:h-full xl:overflow-hidden">
+        <header className="shrink-0 border-b border-line bg-paper px-5 pb-4 pt-7 sm:px-6 lg:px-10 lg:pt-8">
+          <div className="mx-auto flex w-full max-w-2xl items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-[30px]">
+                Menu
+              </h1>
+              <p className="mt-1 text-[14.5px] text-muted">
+                Changes go live as soon as you save.
+              </p>
             </div>
-            {categories[0] && (
-              <Button variant="primary" onClick={() => addDish(categories[0]!.id)}>
-                + Add a dish
-              </Button>
-            )}
+            {/* Below `xl` there is no room for the rail beside the builder, so
+                the preview moves behind a button. */}
+            <div className="flex shrink-0 flex-wrap justify-end gap-2">
+              <div className="xl:hidden">
+                <PreviewButton menu={previewMenu} />
+              </div>
+              {categories[0] && (
+                <Button variant="primary" onClick={() => addDish(categories[0]!.id)}>
+                  + Add a dish
+                </Button>
+              )}
+            </div>
           </div>
         </header>
 
-        {error && (
-          <div className="mb-6">
-            <Banner>{error}</Banner>
-          </div>
-        )}
-
-        {loading ? (
-          <p className="text-[14px] text-faint">Loading…</p>
-        ) : categories.length === 0 ? (
-          <Empty
-            title="Start with a section"
-            body="Sections group your dishes — Starters, Coffee, Combos. Most menus need three or four."
-            action={
-              <form onSubmit={addCategory} className="flex w-full max-w-sm gap-2">
-                <Input
-                  value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value)}
-                  placeholder="Coffee"
-                  autoFocus
-                />
-                <Button type="submit" variant="primary">
-                  Add
-                </Button>
-              </form>
-            }
-          />
-        ) : (
-          <div className="space-y-8">
-            {/* The list narrows as you type. The button is for whoever looks for
-                one: it puts the keyboard away, or opens the empty box. */}
-            <form
-              role="search"
-              className="flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const box = e.currentTarget.querySelector("input");
-                if (searching) box?.blur();
-                else box?.focus();
-              }}
-            >
-              <div className="min-w-0 flex-1">
-                <Input
-                  type="search"
-                  aria-label="Search your dishes"
-                  placeholder="Search your dishes"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
+        <div className="flex min-h-0 flex-1 flex-col px-5 pt-5 sm:px-6 lg:px-10">
+          <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col">
+            {error && (
+              <div className="mb-4 shrink-0">
+                <Banner>{error}</Banner>
               </div>
-              <Button type="submit" variant="primary">
-                Search
-              </Button>
-            </form>
-            {searching && shown.length === 0 && (
-              <p className="py-8 text-center text-[14px] text-muted">
-                Nothing on your menu matches “{query.trim()}”.
-              </p>
             )}
-            {shown.map((category) => (
-              <section key={category.id}>
-                <div className="mb-2.5 flex items-center justify-between gap-3">
-                  <h2
-                    className={cx(
-                      "min-w-0 break-words font-display text-[17px] font-semibold",
-                      !category.isVisible && "text-faint line-through",
-                    )}
-                  >
-                    {category.name}
-                  </h2>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <Button
-                      size="sm"
-                      aria-label={`Add a dish to ${category.name}`}
-                      onClick={() => addDish(category.id)}
-                    >
-                      Add a dish
+
+            {loading ? (
+              <p className="text-[14px] text-faint">Loading…</p>
+            ) : categories.length === 0 ? (
+              <Empty
+                title="Start with a section"
+                body="Sections group your dishes — Starters, Coffee, Combos. Most menus need three or four."
+                action={
+                  <form onSubmit={addCategory} className="flex w-full max-w-sm gap-2">
+                    <Input
+                      value={newCategory}
+                      onChange={(e) => setNewCategory(e.target.value)}
+                      placeholder="Coffee"
+                      autoFocus
+                    />
+                    <Button type="submit" variant="primary">
+                      Add
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => void toggleCategoryVisible(category)}
-                    >
-                      {category.isVisible ? "Hide" : "Show"}
-                    </Button>
-                    {category.items.length === 0 && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void deleteCategory(category)}
-                      >
-                        Delete
-                      </Button>
-                    )}
+                  </form>
+                }
+              />
+            ) : (
+              <div className="flex min-h-0 flex-1 flex-col">
+                {/* Search bar pinned above the independently scrolling sections list. */}
+                <form
+                  role="search"
+                  className="mb-4 flex shrink-0 gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const box = e.currentTarget.querySelector("input");
+                    if (searching) box?.blur();
+                    else box?.focus();
+                  }}
+                >
+                  <div className="min-w-0 flex-1">
+                    <Input
+                      type="search"
+                      aria-label="Search your dishes"
+                      placeholder="Search your dishes"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
                   </div>
+                  <Button type="submit" variant="primary">
+                    Search
+                  </Button>
+                </form>
+
+                {/* Sections list scrolls independently inside the menu builder. */}
+                <div className="scroll-quiet min-h-0 flex-1 space-y-6 pb-4 xl:overflow-y-auto xl:pr-1">
+                  {searching && shown.length === 0 && (
+                    <p className="py-8 text-center text-[14px] text-muted">
+                      Nothing on your menu matches “{query.trim()}”.
+                    </p>
+                  )}
+                  {shown.map((category) => {
+                    const isCollapsed = !searching && !expanded.has(category.id);
+                    return (
+                    <section key={category.id}>
+                      <div className="mb-2.5 flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleExpanded(category.id)}
+                          aria-expanded={!isCollapsed}
+                          aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${category.name}`}
+                          className="spring -ml-2 flex min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-1 text-left hover:bg-hover"
+                        >
+                          <svg
+                            width="15"
+                            height="15"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                            className={cx(
+                              "spring shrink-0 text-muted",
+                              isCollapsed && "-rotate-90",
+                            )}
+                          >
+                            <path d="m6 9 6 6 6-6" />
+                          </svg>
+                          <h2
+                            className={cx(
+                              "min-w-0 truncate font-display text-[17px] font-semibold",
+                              !category.isVisible && "text-faint line-through",
+                            )}
+                          >
+                            {category.name}
+                          </h2>
+                          <span className="tnum shrink-0 text-[12.5px] font-medium text-faint">
+                            {category.items.length}
+                          </span>
+                        </button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            size="sm"
+                            aria-label={`Add a dish to ${category.name}`}
+                            onClick={() => addDish(category.id)}
+                          >
+                            Add a dish
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void toggleCategoryVisible(category)}
+                          >
+                            {category.isVisible ? "Hide" : "Show"}
+                          </Button>
+                          {category.items.length === 0 && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => void deleteCategory(category)}
+                            >
+                              Delete
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      {!isCollapsed && (
+                      <DndContext
+                        sensors={sensors}
+                        collisionDetection={closestCenter}
+                        onDragEnd={(e) => void reorder(category.id, e)}
+                      >
+                        <SortableContext
+                          items={category.items.map((i) => i.id)}
+                          strategy={verticalListSortingStrategy}
+                        >
+                          <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
+                            {category.items.map((item) => (
+                              <SortableItem
+                                key={item.id}
+                                item={item}
+                                // Part of a list cannot be put in order.
+                                fixed={searching}
+                                currency={current.currency}
+                                onOpen={() => {
+                                  setDraft(toDraft(item));
+                                  setDraftIsNew(false);
+                                  setSheetError(null);
+                                }}
+                              />
+                            ))}
+                            {category.items.length === 0 && (
+                              <li className="px-4 py-6 text-center text-[13.5px] text-faint">
+                                Nothing in this section yet.
+                              </li>
+                            )}
+                          </ul>
+                        </SortableContext>
+                      </DndContext>
+                      )}
+                    </section>
+                    );
+                  })}
                 </div>
 
-                <DndContext
-                  sensors={sensors}
-                  collisionDetection={closestCenter}
-                  onDragEnd={(e) => void reorder(category.id, e)}
+                <form
+                  onSubmit={addCategory}
+                  className="flex shrink-0 gap-2 border-t border-line py-4"
                 >
-                  <SortableContext
-                    items={category.items.map((i) => i.id)}
-                    strategy={verticalListSortingStrategy}
-                  >
-                    <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
-                      {category.items.map((item) => (
-                        <SortableItem
-                          key={item.id}
-                          item={item}
-                          // Part of a list cannot be put in order.
-                          fixed={searching}
-                          currency={current.currency}
-                          onOpen={() => {
-                            setDraft(toDraft(item));
-                            setDraftIsNew(false);
-                            setSheetError(null);
-                          }}
-                        />
-                      ))}
-                      {category.items.length === 0 && (
-                        <li className="px-4 py-6 text-center text-[13.5px] text-faint">
-                          Nothing in this section yet.
-                        </li>
-                      )}
-                    </ul>
-                  </SortableContext>
-                </DndContext>
-              </section>
-            ))}
-
-            <form onSubmit={addCategory} className="flex max-w-sm gap-2 pt-2">
-              <Input
-                value={newCategory}
-                onChange={(e) => setNewCategory(e.target.value)}
-                placeholder="New section"
-              />
-              <Button type="submit">Add section</Button>
-            </form>
+                  <Input
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value)}
+                    placeholder="New section"
+                    className="max-w-sm"
+                  />
+                  <Button type="submit">Add section</Button>
+                </form>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       {/* The preview is the point of the page: an owner is designing something

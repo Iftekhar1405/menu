@@ -147,8 +147,8 @@ export default function BillingPage() {
             Service charge
           </h2>
 
-          <div className="mb-3 rounded-2xl border border-[#F0D5D3] bg-[#FDF3F2] px-3.5 py-3">
-            <p className="text-[13px] leading-relaxed text-[#8C1D18]">
+          <div className="mb-3 rounded-2xl border border-[#E5B8B4] bg-[#FDF3F2] px-3.5 py-3 dark:border-[rgba(248,113,113,0.3)] dark:bg-[rgba(248,113,113,0.1)]">
+            <p className="text-[13px] leading-relaxed text-[#8C1D18] dark:text-[#FCA5A5]">
               Under the 2022 CCPA guidelines a service charge cannot be added
               automatically or made mandatory, and restaurants have been ordered to
               refund it. If you switch this on, diners see a control to remove it from

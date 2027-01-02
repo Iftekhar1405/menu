@@ -29,12 +29,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   };
   const variants = {
     primary:
-      "bg-[var(--accent)] text-white hover:bg-[var(--accent-strong)] active:scale-[0.985] shadow-card hover:shadow-lift",
+      "bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-strong)] active:scale-[0.985] shadow-card hover:shadow-lift",
     secondary:
-      "bg-surface text-ink border border-line hover:bg-raised hover:border-[var(--accent-soft)] active:scale-[0.985] shadow-card",
-    ghost: "text-muted hover:text-ink hover:bg-[var(--raised)]",
+      "bg-surface text-ink border border-line hover:bg-hover hover:border-line-hover active:scale-[0.985] shadow-card",
+    ghost: "text-muted hover:text-ink hover:bg-hover",
     danger:
-      "bg-surface text-[#B3261E] border border-[#F0D5D3] hover:bg-[#FDF3F2] active:scale-[0.985] dark:border-[rgba(179,38,30,0.3)] dark:hover:bg-[rgba(179,38,30,0.08)]",
+      "bg-surface text-[#B3261E] border border-[#E5B8B4] hover:bg-[#FDF3F2] active:scale-[0.985] dark:text-[#FCA5A5] dark:border-[rgba(248,113,113,0.35)] dark:hover:bg-[rgba(248,113,113,0.12)]",
   };
 
   return (
@@ -87,7 +87,7 @@ export function Field({
       </span>
       {children}
       {error ? (
-        <span className="mt-1.5 block text-[12.5px] text-[#B3261E]">{error}</span>
+        <span className="mt-1.5 block text-[12.5px] text-[#B3261E] dark:text-[#FCA5A5]">{error}</span>
       ) : hint ? (
         <span className="mt-1.5 block text-[12.5px] text-faint">{hint}</span>
       ) : null}
@@ -102,7 +102,7 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
         ref={ref}
         className={cx(
           "spring h-11 w-full rounded-xl border border-line bg-surface px-3 text-[16px] text-ink sm:text-[15px]",
-          "placeholder:text-faint hover:border-[var(--accent-soft)] focus:border-[var(--accent)] focus:bg-surface",
+          "placeholder:text-faint hover:border-line-hover focus:border-[var(--accent)] focus:bg-surface",
           className,
         )}
         {...rest}
@@ -120,7 +120,7 @@ export const Textarea = forwardRef<
       ref={ref}
       className={cx(
         "spring w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-[16px] text-ink sm:text-[15px]",
-        "placeholder:text-faint hover:border-[var(--accent-soft)] focus:border-[var(--accent)]",
+        "placeholder:text-faint hover:border-line-hover focus:border-[var(--accent)]",
         className,
       )}
       {...rest}
@@ -137,7 +137,7 @@ export const Select = forwardRef<
       ref={ref}
       className={cx(
         "spring h-11 w-full appearance-none rounded-xl border border-line bg-surface px-3 text-[16px] text-ink sm:text-[15px]",
-        "hover:border-[var(--accent-soft)] focus:border-[var(--accent)]",
+        "hover:border-line-hover focus:border-[var(--accent)]",
         className,
       )}
       {...rest}
@@ -277,7 +277,7 @@ export function Segmented<T extends string>({
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className="flex gap-1 rounded-xl bg-[rgba(17,17,19,0.05)] p-1"
+      className="flex gap-1 rounded-xl border border-line bg-raised p-1"
     >
       {options.map((option) => {
         const active = option.value === value;
@@ -295,7 +295,7 @@ export function Segmented<T extends string>({
               "spring flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-[13.5px] font-medium",
               active
                 ? "bg-surface text-ink shadow-card"
-                : "text-muted hover:text-ink hover:bg-[var(--raised)]",
+                : "text-muted hover:text-ink hover:bg-hover",
             )}
           >
             <span className="truncate">{option.label}</span>

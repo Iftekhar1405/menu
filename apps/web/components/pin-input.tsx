@@ -93,7 +93,7 @@ export function PinInput({
               focused === i
                 ? "border-[var(--accent)] ring-2 ring-[var(--accent-soft)]"
                 : value[i]
-                  ? "border-[#c9ced6]"
+                  ? "border-line"
                   : "border-line",
             )}
           />

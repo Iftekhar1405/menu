@@ -158,8 +158,8 @@ export default function AdminPage() {
             className={cx(
               "spring h-9 rounded-full px-3.5 text-[13px] font-medium",
               filter === f
-                ? "bg-[var(--accent)] text-white"
-                : "bg-surface text-muted hover:bg-raised",
+                ? "bg-[var(--accent)] text-[var(--accent-fg)]"
+                : "border border-line bg-surface text-muted hover:border-line-hover hover:bg-hover hover:text-ink",
             )}
           >
             {f === "all" ? "All" : LABEL[f]}

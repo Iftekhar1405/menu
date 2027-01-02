@@ -68,7 +68,7 @@ function Toast({ item }: { item: FeedItem }) {
         type="button"
         onClick={() => dismissToast(item.id)}
         aria-label={`Dismiss ${item.title}`}
-        className="spring -mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-faint hover:bg-[rgba(17,17,19,0.04)] hover:text-ink"
+        className="spring -mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-faint hover:bg-hover hover:text-ink"
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path

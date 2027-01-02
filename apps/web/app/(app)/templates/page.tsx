@@ -93,23 +93,28 @@ export default function TemplatesPage() {
   }
 
   return (
-    <div className="lg:grid lg:min-h-[100dvh] lg:grid-cols-[minmax(0,1fr)_400px]">
-      <div className="mx-auto w-full max-w-2xl px-5 py-8 sm:px-6 sm:py-10 lg:px-10 lg:py-12">
-        <header className="mb-6 flex items-start justify-between gap-4 sm:mb-8">
-          <div className="min-w-0">
-            <h1 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-[30px]">
-              Design
-            </h1>
-            <p className="mt-1 text-[14.5px] text-muted">
-              Three choices. The phone updates as you go.
-            </p>
-          </div>
-          {/* Below `lg` the rail is gone, so the promise the line above makes
-              is kept by a button instead. */}
-          <div className="shrink-0 lg:hidden">
-            <PreviewButton menu={preview} />
+    <div className="lg:grid lg:h-full lg:overflow-hidden lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="flex min-h-0 flex-col lg:h-full lg:overflow-hidden">
+        <header className="shrink-0 border-b border-line bg-paper px-5 pb-5 pt-7 sm:px-6 lg:px-10 lg:pt-8">
+          <div className="mx-auto flex w-full max-w-2xl items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-[26px] font-semibold leading-tight tracking-tight sm:text-[30px]">
+                Design
+              </h1>
+              <p className="mt-1 text-[14.5px] text-muted">
+                Three choices. The phone updates as you go.
+              </p>
+            </div>
+            {/* Below `lg` the rail is gone, so the promise the line above makes
+                is kept by a button instead. */}
+            <div className="shrink-0 lg:hidden">
+              <PreviewButton menu={preview} />
+            </div>
           </div>
         </header>
+
+        <div className="scroll-quiet flex-1 px-5 py-7 sm:px-6 lg:overflow-y-auto lg:px-10 lg:py-8">
+          <div className="mx-auto w-full max-w-2xl">
 
         {error && (
           <div className="mb-6">
@@ -134,7 +139,7 @@ export default function TemplatesPage() {
                     "spring block w-full rounded-2xl border p-4 text-left",
                     active
                       ? "border-[var(--accent)] bg-[var(--accent-soft)]"
-                      : "border-line bg-surface hover:border-[var(--accent-soft)] hover:bg-raised",
+                      : "border-line bg-surface hover:border-line-hover hover:bg-hover",
                   )}
                 >
                   <span className="flex items-baseline justify-between gap-3">
@@ -193,7 +198,7 @@ export default function TemplatesPage() {
                   "spring rounded-2xl border p-3.5 text-left",
                   font === f.id
                     ? "border-[var(--accent)] bg-[var(--accent-soft)]"
-                    : "border-line bg-surface hover:border-[var(--accent-soft)] hover:bg-raised",
+                    : "border-line bg-surface hover:border-line-hover hover:bg-hover",
                 )}
               >
                 <span
@@ -221,6 +226,8 @@ export default function TemplatesPage() {
             {dirty ? "Save design" : "Saved"}
           </Button>
           {saved && <span className="text-[13.5px] text-muted">Your menu is updated.</span>}
+        </div>
+          </div>
         </div>
       </div>
 

@@ -157,7 +157,7 @@ export function PhotoUploader({
         )}
       </div>
 
-      {error && <p className="mt-1.5 text-[12.5px] text-[#B3261E]">{error}</p>}
+      {error && <p className="mt-1.5 text-[12.5px] text-[#B3261E] dark:text-[#FCA5A5]">{error}</p>}
 
       <input
         ref={inputRef}
