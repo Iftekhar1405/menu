@@ -132,13 +132,33 @@ export function MenuBody({ menu, compactChrome, renderAction }: MenuViewProps) {
   );
 }
 
-/** The neutral greys the templates read, alongside the tenant's theme tokens. */
+/**
+ * The neutral greys the templates read, alongside the tenant's theme tokens.
+ *
+ * A diner surface is paper: white whatever mode the phone is in. So it pins
+ * the product's own tokens to their light values here rather than inheriting
+ * them, because `html.dark` is set from the device's preference on every
+ * route — including this one. Without the pin, anything that leans on the
+ * inherited colour (the search field, the cart's quantity and its ± buttons,
+ * the bill's line amounts, the feedback box) is handed near-white ink to
+ * paint onto white, and a shared control styled `text-ink` / `bg-surface`
+ * turns into a dark blob in the middle of the menu.
+ */
 export function menuVars(vars: Record<string, string>): React.CSSProperties {
   return {
     ...vars,
     "--menu-ink": "#17171a",
     "--menu-muted": "#6b6f78",
     "--menu-line": "#e8e9ec",
+    "--paper": "#ffffff",
+    "--surface": "#ffffff",
+    "--raised": "#f9fafb",
+    "--line": "#e8e9ec",
+    "--ink": "#17171a",
+    "--muted": "#6b6f78",
+    "--faint": "#9299a8",
+    colorScheme: "light",
+    color: "var(--menu-ink)",
     fontFamily: "var(--font-body)",
   } as React.CSSProperties;
 }
