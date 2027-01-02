@@ -100,7 +100,7 @@ export function FilterBar({
                 aria-pressed={preset === p}
                 className={cx(
                   "spring h-9 shrink-0 rounded-lg px-3 text-[13.5px] font-medium",
-                  preset === p ? "bg-ink text-surface" : "bg-[var(--raised)] text-muted hover:text-ink",
+                  preset === p ? "bg-ink text-surface" : "border border-line bg-raised text-muted hover:border-line-hover hover:bg-hover hover:text-ink",
                 )}
               >
                 {p === "custom" ? "Custom" : PERIOD_PRESET_LABEL[p]}
@@ -152,8 +152,8 @@ export function FilterBar({
                 {PAYMENT_FILTERS.map((m) => (
                   <button key={m} type="button" onClick={() => toggle("modes", m)}
                     aria-pressed={draft.modes?.includes(m) ?? false}
-                    className={cx("rounded-lg px-3 py-1.5 text-[13px]",
-                      draft.modes?.includes(m) ? "bg-ink text-surface" : "bg-[var(--raised)]")}>
+                    className={cx("spring rounded-lg border px-3 py-1.5 text-[13px]",
+                      draft.modes?.includes(m) ? "border-ink bg-ink text-surface" : "border-line bg-raised hover:border-line-hover hover:bg-hover")}>
                     {MODE_LABEL[m]}
                   </button>
                 ))}
@@ -167,8 +167,8 @@ export function FilterBar({
                   {tables.map((t) => (
                     <button key={t} type="button" onClick={() => toggle("tables", t)}
                       aria-pressed={draft.tables?.includes(t) ?? false}
-                      className={cx("rounded-lg px-3 py-1.5 text-[13px]",
-                        draft.tables?.includes(t) ? "bg-ink text-surface" : "bg-[var(--raised)]")}>
+                      className={cx("spring rounded-lg border px-3 py-1.5 text-[13px]",
+                        draft.tables?.includes(t) ? "border-ink bg-ink text-surface" : "border-line bg-raised hover:border-line-hover hover:bg-hover")}>
                       {t}
                     </button>
                   ))}

@@ -86,7 +86,7 @@ export function BillMenu({
                 trigger.current?.focus();
                 run();
               }}
-              className="flex h-11 w-full items-center rounded-lg px-3 text-left text-[15px] text-ink hover:bg-raised focus-visible:bg-raised"
+              className="flex h-11 w-full items-center rounded-lg px-3 text-left text-[15px] text-ink hover:bg-hover focus-visible:bg-hover"
             >
               {label}
             </button>

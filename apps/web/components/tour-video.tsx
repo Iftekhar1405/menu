@@ -77,7 +77,7 @@ export function TourVideo({
             <span
               className={[
                 "flex items-center gap-3 rounded-full py-2 pl-2 pr-5 text-[14px] font-semibold sm:py-3 sm:pl-3 sm:pr-6 sm:text-[15px] shadow-[0_16px_40px_-12px_rgba(0,0,0,0.8)] transition-transform group-hover:scale-[1.03]",
-                dark ? "bg-[var(--lp-amber)] text-[var(--lp-on-amber)]" : "bg-[var(--accent)] text-white",
+                dark ? "bg-[var(--lp-amber)] text-[var(--lp-on-amber)]" : "bg-[var(--accent)] text-[var(--accent-fg)]",
               ].join(" ")}
             >
               <span className="grid h-9 w-9 place-items-center rounded-full bg-black/15">

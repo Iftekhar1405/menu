@@ -95,7 +95,7 @@ function Sales() {
             {rows.map((r) => (
               <li key={r.id}>
                 <button type="button" onClick={() => setOpen(r)}
-                  className="grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-0.5 px-4 py-3 text-left hover:bg-[var(--raised)] sm:grid-cols-[5rem_1fr_10rem_8rem_7rem]">
+                  className="spring grid w-full grid-cols-[auto_1fr_auto] items-center gap-x-4 gap-y-0.5 px-4 py-3 text-left hover:bg-hover sm:grid-cols-[5rem_1fr_10rem_8rem_7rem]">
                   <span className="tnum font-medium">#{r.billNumber}</span>
                   <span className="text-[13.5px] text-muted">
                     {new Date(r.issuedAt).toLocaleString("en-IN", { timeZone: tz, dateStyle: "medium", timeStyle: "short" })}

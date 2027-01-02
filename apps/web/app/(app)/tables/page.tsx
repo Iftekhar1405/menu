@@ -468,7 +468,7 @@ export default function TablesPage() {
                   type="button"
                   aria-label={`Current order for table ${table.label}`}
                   onClick={() => open(table, orders)}
-                  className="spring flex min-h-[92px] w-full flex-1 flex-col items-start rounded-2xl p-3 text-left hover:bg-[rgba(0,0,0,0.04)] dark:hover:bg-[rgba(255,255,255,0.05)]"
+                  className="spring flex min-h-[92px] w-full flex-1 flex-col items-start rounded-2xl p-3 text-left hover:bg-[rgba(0,0,0,0.08)] dark:hover:bg-[rgba(255,255,255,0.07)]"
                 >
                   <span className="block w-full truncate text-[18px] font-semibold leading-tight">{table.label}</span>
                   <span className="mt-1 flex min-h-4 items-center gap-1.5 text-[12px] font-semibold leading-tight">
@@ -509,7 +509,7 @@ export default function TablesPage() {
                       aria-label={`Close table ${table.label}`}
                       disabled={desk.busy !== null && desk.busy.startsWith(order.id)}
                       onClick={() => void desk.closeTable(order)}
-                      className="spring h-10 min-w-0 flex-1 rounded-lg border border-current text-[13px] font-semibold hover:bg-[rgba(0,0,0,0.06)] disabled:opacity-45 dark:hover:bg-[rgba(255,255,255,0.08)]"
+                      className="spring h-10 min-w-0 flex-1 rounded-lg border border-current text-[13px] font-semibold hover:bg-[rgba(0,0,0,0.1)] disabled:opacity-45 dark:hover:bg-[rgba(255,255,255,0.1)]"
                     >
                       Close
                     </button>
@@ -573,21 +573,21 @@ export default function TablesPage() {
                     title="Download PNG"
                     onClick={() => void download(table, "png")}
                     disabled={isBusy}
-                    className="spring flex h-7 w-7 items-center justify-center rounded-lg text-faint hover:bg-[rgba(0,0,0,0.08)] hover:text-ink dark:hover:bg-[rgba(255,255,255,0.1)]"
+                    className="spring flex h-7 w-7 items-center justify-center rounded-lg text-faint hover:bg-[rgba(0,0,0,0.12)] hover:text-ink dark:hover:bg-[rgba(255,255,255,0.12)]"
                   >
                     <PrintIcon />
                   </button>
                   <button
                     title={table.isActive ? "Pause" : "Resume"}
                     onClick={() => void toggle(table)}
-                    className="spring flex h-7 w-7 items-center justify-center rounded-lg text-faint hover:bg-[rgba(0,0,0,0.08)] hover:text-ink dark:hover:bg-[rgba(255,255,255,0.1)]"
+                    className="spring flex h-7 w-7 items-center justify-center rounded-lg text-faint hover:bg-[rgba(0,0,0,0.12)] hover:text-ink dark:hover:bg-[rgba(255,255,255,0.12)]"
                   >
                     {table.isActive ? <PauseIcon /> : <PlayIcon />}
                   </button>
                   <button
                     title="Delete"
                     onClick={() => void remove(table)}
-                    className="spring flex h-7 w-7 items-center justify-center rounded-lg text-faint hover:bg-[rgba(179,38,30,0.1)] hover:text-[#B3261E] dark:hover:bg-[rgba(179,38,30,0.2)]"
+                    className="spring flex h-7 w-7 items-center justify-center rounded-lg text-faint hover:bg-[rgba(179,38,30,0.12)] hover:text-[#B3261E] dark:hover:bg-[rgba(248,113,113,0.16)] dark:hover:text-[#FCA5A5]"
                   >
                     <TrashIcon />
                   </button>

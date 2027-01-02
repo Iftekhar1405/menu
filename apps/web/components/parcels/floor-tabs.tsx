@@ -7,10 +7,10 @@ export function FloorTabs({ on, parcels }: { on: "tables" | "parcels"; parcels: 
   const tab = (active: boolean) =>
     cx(
       "spring flex h-11 flex-1 items-center justify-center gap-2 rounded-xl px-5 text-[14.5px] font-semibold sm:flex-none",
-      active ? "bg-surface text-ink shadow-card" : "text-muted hover:text-ink",
+      active ? "bg-surface text-ink shadow-card" : "text-muted hover:bg-hover hover:text-ink",
     );
   return (
-    <nav aria-label="Tables or parcels" className="mb-6 flex w-full gap-1 rounded-2xl bg-raised p-1 sm:w-fit">
+    <nav aria-label="Tables or parcels" className="mb-6 flex w-full gap-1 rounded-2xl border border-line bg-raised p-1 sm:w-fit">
       <Link href="/tables" aria-current={on === "tables" ? "page" : undefined} className={tab(on === "tables")}>
         Tables
       </Link>

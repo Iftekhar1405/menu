@@ -243,8 +243,8 @@ export default function MerchPage() {
                         className={cx(
                           "spring h-11 min-w-[52px] rounded-xl border px-3 text-[14px] font-medium",
                           on
-                            ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-                            : "border-line bg-surface text-muted hover:border-[#d6d9de]",
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
+                            : "border-line bg-surface text-muted hover:border-line-hover hover:bg-hover hover:text-ink",
                         )}
                       >
                         {table.label}

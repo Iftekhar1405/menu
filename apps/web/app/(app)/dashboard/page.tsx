@@ -93,7 +93,7 @@ export default function DashboardPage() {
           {today && current && (
             <Link
               href="/insights?p=today"
-              className="spring mb-3 block rounded-2xl border border-line bg-surface px-5 py-4 hover:border-[var(--accent-soft)] hover:shadow-lift"
+              className="spring mb-3 block rounded-2xl border border-line bg-surface px-5 py-4 shadow-card hover:border-[var(--accent)] hover:shadow-lift"
             >
               <p className="text-[12.5px] text-muted">Today</p>
               <div className="mt-1 flex flex-wrap items-baseline gap-x-6 gap-y-1">
@@ -212,7 +212,7 @@ function Stat({
 }) {
   return (
     <div
-      className="spring rounded-2xl border border-line bg-surface px-4 py-4 hover:border-[var(--accent-soft)] hover:shadow-lift"
+      className="spring rounded-2xl border border-line bg-surface px-4 py-4 shadow-card hover:border-line-hover hover:shadow-lift"
       style={{ animation: `float-up 280ms cubic-bezier(0.22,1,0.36,1) ${delay}ms both` }}
     >
       <div className="mb-2 flex items-center justify-between">

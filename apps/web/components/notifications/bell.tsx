@@ -31,7 +31,7 @@ export function NotificationBell({ className }: { className?: string }) {
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
         className={cx(
           "spring relative grid h-9 w-9 shrink-0 place-items-center rounded-xl text-muted",
-          "hover:bg-[rgba(17,17,19,0.04)] hover:text-ink",
+          "hover:bg-hover hover:text-ink",
           className,
         )}
       >
@@ -89,14 +89,14 @@ function NotificationPanel({ onClose }: { onClose: () => void }) {
             onClick={() => setMuted(!muted)}
             aria-pressed={muted}
             aria-label={muted ? "Turn the order sound on" : "Turn the order sound off"}
-            className="spring grid h-9 w-9 place-items-center rounded-xl text-muted hover:bg-[rgba(17,17,19,0.04)] hover:text-ink"
+            className="spring grid h-9 w-9 place-items-center rounded-xl text-muted hover:bg-hover hover:text-ink"
           >
             {muted ? <MutedIcon /> : <SoundIcon />}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="spring h-9 rounded-xl px-3 text-[13.5px] text-muted hover:bg-[rgba(17,17,19,0.04)] hover:text-ink"
+            className="spring h-9 rounded-xl px-3 text-[13.5px] text-muted hover:bg-hover hover:text-ink"
           >
             Done
           </button>
@@ -120,7 +120,7 @@ function NotificationPanel({ onClose }: { onClose: () => void }) {
                 <button
                   type="button"
                   onClick={() => openOrder(item)}
-                  className="spring flex w-full items-start gap-3 border-b border-line px-5 py-3.5 text-left hover:bg-[var(--raised)]"
+                  className="spring flex w-full items-start gap-3 border-b border-line px-5 py-3.5 text-left hover:bg-hover"
                 >
                   <TableChip label={tableLabelOf(item)} />
 
@@ -226,14 +226,14 @@ function EnableAlertsCard({
         <button
           type="button"
           onClick={onEnable}
-          className="spring h-9 rounded-xl bg-[var(--accent)] px-3.5 text-[13.5px] font-medium text-white hover:bg-[var(--accent-strong)] active:scale-[0.985]"
+          className="spring h-9 rounded-xl bg-[var(--accent)] px-3.5 text-[13.5px] font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-strong)] active:scale-[0.985]"
         >
           Turn on alerts
         </button>
         <button
           type="button"
           onClick={onDismiss}
-          className="spring h-9 rounded-xl px-3 text-[13.5px] text-[var(--accent-strong)] hover:bg-[rgba(17,17,19,0.05)]"
+          className="spring h-9 rounded-xl px-3 text-[13.5px] text-[var(--accent-strong)] hover:bg-[rgba(var(--accent-rgb),0.18)]"
         >
           Not now
         </button>

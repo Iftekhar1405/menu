@@ -118,7 +118,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         {/* ── Mobile header ──────────────────────────────────────────────── */}
         <header className="chrome-blur pt-safe px-edge sticky top-0 z-30 flex h-14 items-center justify-between gap-3 lg:hidden">
           <Link href="/dashboard" className="flex items-center">
-            <Wordmark size={18} />
+            <Wordmark size={22} />
           </Link>
           <div className="flex min-w-0 items-center gap-1.5">
             {current && (
@@ -130,74 +130,100 @@ function Shell({ children }: { children: React.ReactNode }) {
 
         {/* ── Desktop sidebar ────────────────────────────────────────────── */}
         <aside className="sidebar-surface hidden min-w-0 lg:flex lg:flex-col lg:h-full lg:overflow-y-auto">
-          <div className="flex h-full min-w-0 flex-col px-4 py-5">
+          <div className="flex h-full min-w-0 flex-col px-3.5 py-5">
 
             {/* Logo + bell */}
-            <div className="mb-6 flex items-center justify-between gap-2 px-2">
-              <Link href="/dashboard" className="block">
-                <Wordmark size={19} />
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-[var(--sidebar-line)] px-2 pb-4">
+              <Link href="/dashboard" className="spring flex items-center rounded-lg py-0.5 hover:opacity-85">
+                <Wordmark size={26} />
               </Link>
               <NotificationBell />
             </div>
 
             {/* Business switcher */}
             {businesses.length > 1 && (
-              <select
-                aria-label="Choose a business"
-                value={current?.id ?? ""}
-                onChange={(e) => setCurrentId(e.target.value)}
-                className="spring mb-4 h-10 w-full min-w-0 rounded-xl border border-line bg-raised px-2.5 text-[13px] text-ink"
-              >
-                {businesses.map((b) => (
-                  <option key={b.id} value={b.id}>{b.name}</option>
-                ))}
-              </select>
+              <div className="relative mb-3">
+                <select
+                  aria-label="Choose a business"
+                  value={current?.id ?? ""}
+                  onChange={(e) => setCurrentId(e.target.value)}
+                  className="spring h-10 w-full min-w-0 appearance-none rounded-xl border border-line bg-surface pl-3 pr-8 text-[13px] font-medium text-ink shadow-card hover:border-line-hover hover:bg-hover"
+                >
+                  {businesses.map((b) => (
+                    <option key={b.id} value={b.id}>{b.name}</option>
+                  ))}
+                </select>
+                <svg
+                  aria-hidden="true"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-muted"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </div>
             )}
 
             {/* Nav */}
-            <nav aria-label="Sections" className="flex min-w-0 flex-col gap-0.5">
-              {items.map((item) => {
+            <nav aria-label="Sections" className="scroll-quiet -mx-1 flex min-w-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1 pb-2">
+              {items.map((item, idx) => {
                 const active = pathname === item.href;
                 const Icon = ICONS[item.href]!;
+                const showDivider =
+                  idx > 0 && (item.href === "/sales" || item.href === "/appearance");
                 return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    className={cx(
-                      "spring group flex h-10 shrink-0 items-center gap-3 whitespace-nowrap rounded-xl px-3 text-[13.5px] font-medium",
-                      active
-                        ? "nav-active-pip bg-[var(--accent-soft)] text-[var(--accent-strong)]"
-                        : "text-muted hover:bg-[rgba(var(--accent-rgb),0.06)] hover:text-ink",
+                  <div key={item.href}>
+                    {showDivider && (
+                      <div aria-hidden="true" className="mx-2 my-2 border-t border-[var(--sidebar-line)]" />
                     )}
-                  >
-                    <span className={cx(
-                      "spring shrink-0",
-                      active ? "text-[var(--accent)]" : "text-faint group-hover:text-muted",
-                    )}>
-                      <Icon />
-                    </span>
-                    {item.label}
-                  </Link>
+                    <Link
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      className={cx(
+                        "spring group flex h-10 shrink-0 items-center gap-3 whitespace-nowrap rounded-xl pl-3.5 pr-3 text-[13.5px]",
+                        active
+                          ? "nav-active-pip bg-[var(--accent-soft)] font-semibold text-[var(--accent-strong)] ring-1 ring-inset ring-[rgba(var(--accent-rgb),0.28)]"
+                          : "font-medium text-ink/80 hover:bg-hover hover:text-ink hover:ring-1 hover:ring-inset hover:ring-[var(--line)]",
+                      )}
+                    >
+                      <span className={cx(
+                        "spring flex h-5 w-5 shrink-0 items-center justify-center",
+                        active
+                          ? "text-[var(--accent-strong)]"
+                          : "text-muted group-hover:text-[var(--accent)]",
+                      )}>
+                        <Icon />
+                      </span>
+                      <span className="truncate">{item.label}</span>
+                    </Link>
+                  </div>
                 );
               })}
             </nav>
 
             {/* Bottom area */}
-            <div className="mt-auto min-w-0 pt-4 space-y-3">
-              {/* Dark mode toggle */}
-              <div className="rounded-xl border border-line bg-raised px-3 py-2.5">
+            <div className="mt-3 min-w-0 space-y-2.5 border-t border-[var(--sidebar-line)] pt-3.5">
+              {/* Theme toggle */}
+              <div className="px-1">
                 <ThemeToggle />
               </div>
               {/* Business name + sign out */}
-              <div className="px-2">
-                <p className="truncate text-[13px] font-medium text-ink">
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 shadow-card">
+                <p className="min-w-0 truncate text-[13px] font-semibold text-ink" title={current?.name}>
                   {current?.name}
                 </p>
                 <button
+                  type="button"
                   onClick={() => void signOut()}
-                  className="spring mt-0.5 text-[12.5px] text-faint hover:text-[var(--accent)]"
+                  className="spring inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-transparent px-2 py-1 text-[12px] font-medium text-muted hover:border-line hover:bg-hover hover:text-ink"
                 >
+                  <SignOutIcon />
                   Sign out
                 </button>
               </div>
@@ -284,7 +310,7 @@ function Shell({ children }: { children: React.ReactNode }) {
                           i > 0 && "border-t border-line",
                           active
                             ? "bg-[var(--accent-soft)] font-medium text-[var(--accent-strong)]"
-                            : "bg-surface text-ink",
+                            : "bg-surface text-ink hover:bg-hover",
                         )}
                       >
                         <span className={cx(active ? "text-[var(--accent)]" : "text-faint")}>
@@ -299,7 +325,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
               <button
                 onClick={() => { setMoreOpen(false); void signOut(); }}
-                className="spring w-full h-12 rounded-2xl border border-line bg-surface text-[15px] text-muted hover:text-[var(--accent)] hover:border-[var(--accent-soft)]"
+                className="spring w-full h-12 rounded-2xl border border-line bg-surface text-[15px] text-muted hover:bg-hover hover:text-ink hover:border-line-hover"
               >
                 Sign out
               </button>
@@ -480,6 +506,25 @@ function AppearanceIcon() {
       <circle cx="14.5" cy="8.2" r="1" fill="currentColor" stroke="none" />
       <circle cx="7.8" cy="15" r="1" fill="currentColor" stroke="none" />
     </>,
+  );
+}
+
+function SignOutIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="m16 17 5-5-5-5M21 12H9" />
+    </svg>
   );
 }
 

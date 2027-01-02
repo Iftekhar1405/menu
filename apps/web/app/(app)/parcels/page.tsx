@@ -184,7 +184,7 @@ function ParcelCard({
         type="button"
         aria-label={`Open ${placeIn(order)}`}
         onClick={onOpen}
-        className="spring flex min-h-[112px] w-full flex-1 flex-col items-start rounded-2xl p-3 text-left hover:bg-[rgba(0,0,0,0.04)] dark:hover:bg-[rgba(255,255,255,0.05)]"
+        className="spring flex min-h-[112px] w-full flex-1 flex-col items-start rounded-2xl p-3 text-left hover:bg-[rgba(0,0,0,0.08)] dark:hover:bg-[rgba(255,255,255,0.07)]"
       >
         <span className="flex w-full items-baseline justify-between gap-2">
           <span className="tnum text-[20px] font-semibold leading-tight">#{order.dailyNumber}</span>
@@ -218,7 +218,7 @@ function ParcelCard({
           aria-label={handedOver ? `Record payment for ${placeIn(order)}` : `Hand over ${placeIn(order)}`}
           disabled={busy}
           onClick={onHandOver}
-          className={cx(button, "border border-current hover:bg-[rgba(0,0,0,0.06)] dark:hover:bg-[rgba(255,255,255,0.08)]")}
+          className={cx(button, "border border-current hover:bg-[rgba(0,0,0,0.1)] dark:hover:bg-[rgba(255,255,255,0.1)]")}
         >
           {handedOver ? "Record payment" : "Hand over"}
         </button>
