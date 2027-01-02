@@ -40,6 +40,19 @@ export function tableStatus(isActive: boolean, orders: Order[]): TableStatus {
   }
 }
 
+/** When the table's first unsettled order was placed. Null when it is free. */
+export function occupiedSince(orders: Order[]): number | null {
+  return orders.length > 0 ? Math.min(...orders.map((o) => Date.parse(o.placedAt))) : null;
+}
+
+/** "just now", "42 min", "1 h 05 min". */
+export function elapsed(since: number, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - since) / 60_000));
+  if (minutes === 0) return "just now";
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+}
+
 /** The dishes still on an order: a cancelled round keeps its lines, and is not charged for. */
 export const standingItems = (order: Order): OrderLine[] =>
   order.rounds.filter((r) => r.status !== "cancelled").flatMap((r) => r.items);

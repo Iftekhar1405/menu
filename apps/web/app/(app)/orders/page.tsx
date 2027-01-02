@@ -29,6 +29,7 @@ import { ProblemsStrip } from "@/components/printing/problems-strip";
 import { problemForRound } from "@/lib/printing/problems";
 import { isParcel, isPrepaid, placeOf } from "@/lib/place";
 import { ParcelName } from "@/components/parcels/parcel-tag";
+import { elapsed } from "@/lib/table-status";
 import { useBill } from "@/lib/printing/use-bill";
 import { usePrintProblems } from "@/lib/printing/use-print-problems";
 import { InlineNote } from "@/components/order/inline-field";
@@ -558,7 +559,6 @@ function OrderCard({
     };
   }, [openTimeline, businessId, order.id, order.status]);
 
-  const minutes = Math.max(0, Math.floor((now - new Date(order.placedAt).getTime()) / 60000));
 
   // Anything this order has in flight — enough to lock its buttons while it settles.
   const working = busy !== null && busy.startsWith(order.id);
@@ -602,7 +602,7 @@ function OrderCard({
             )}
           </span>
           <span className="tnum shrink-0 text-[13px] text-faint">
-            {!isParcel(order) && `#${order.dailyNumber} · `}{minutes === 0 ? "just now" : `${minutes}m`}
+            {!isParcel(order) && `#${order.dailyNumber} · `}{elapsed(Date.parse(order.placedAt), now)}
             <span aria-hidden className="ml-1.5">{folded ? "▾" : "▴"}</span>
           </span>
         </button>

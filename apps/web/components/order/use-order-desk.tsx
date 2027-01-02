@@ -199,7 +199,14 @@ export function useOrderDesk({
       write("print that KOT", () => api.post<Order>(`${base}/${order.id}/rounds/${round.id}/kot`)),
     );
 
-  const printBill = (order: Order) => during(`${order.id}:bill`, () => bill.print(order));
+  /** Answers whether the bill got out. */
+  const printBill = async (order: Order): Promise<boolean> => {
+    let sent = false;
+    await during(`${order.id}:bill`, async () => {
+      sent = await bill.print(order);
+    });
+    return sent;
+  };
   const billPdf = (order: Order) => during(`${order.id}:pdf`, () => bill.pdf(order));
 
   const closeTable = (order: Order) =>

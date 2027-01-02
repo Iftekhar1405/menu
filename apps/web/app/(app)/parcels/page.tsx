@@ -6,7 +6,7 @@ import { statusLabel } from "@/lib/board-actions";
 import { isParcel, isPrepaid, placeIn, placeOf } from "@/lib/place";
 import { useBill } from "@/lib/printing/use-bill";
 import { usePrintProblems } from "@/lib/printing/use-print-problems";
-import { orderAmount, standingItems, tableStatus } from "@/lib/table-status";
+import { elapsed, orderAmount, standingItems, tableStatus } from "@/lib/table-status";
 import type { Order, OrderRound } from "@/lib/types";
 import { useConfirm } from "@/components/confirm";
 import { ServedToday } from "@/components/order/served-today";
@@ -176,7 +176,6 @@ function ParcelCard({
   const look = STATUS_LOOK[tableStatus(true, [order])];
   const handedOver = order.status === "completed";
   const prepaid = isPrepaid(order);
-  const minutes = Math.max(0, Math.floor((now - Date.parse(order.placedAt)) / 60_000));
   const button =
     "spring h-10 min-w-0 flex-1 rounded-lg text-[13px] font-semibold disabled:opacity-45";
   return (
@@ -189,7 +188,7 @@ function ParcelCard({
       >
         <span className="flex w-full items-baseline justify-between gap-2">
           <span className="tnum text-[20px] font-semibold leading-tight">#{order.dailyNumber}</span>
-          <span className="tnum text-[12px]">{minutes === 0 ? "just now" : `${minutes}m`}</span>
+          <span className="tnum text-[12px]">{elapsed(Date.parse(order.placedAt), now)}</span>
         </span>
         {order.customerName && (
           <span className="block w-full truncate text-[15px] font-semibold">{order.customerName}</span>

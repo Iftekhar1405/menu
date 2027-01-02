@@ -105,6 +105,12 @@ export default function MenuPage() {
     }
   }
 
+  function addDish(categoryId: string) {
+    setDraft(emptyDraft(categoryId));
+    setDraftIsNew(true);
+    setSheetError(null);
+  }
+
   async function addCategory(e: React.FormEvent) {
     e.preventDefault();
     if (!newCategory.trim() || !current) return;
@@ -249,8 +255,15 @@ export default function MenuPage() {
           </div>
           {/* Below `xl` there is no room for the rail beside the builder, so
               the preview moves behind a button. */}
-          <div className="shrink-0 xl:hidden">
-            <PreviewButton menu={previewMenu} />
+          <div className="flex shrink-0 flex-wrap justify-end gap-2">
+            <div className="xl:hidden">
+              <PreviewButton menu={previewMenu} />
+            </div>
+            {categories[0] && (
+              <Button variant="primary" onClick={() => addDish(categories[0]!.id)}>
+                + Add a dish
+              </Button>
+            )}
           </div>
         </header>
 
@@ -317,13 +330,20 @@ export default function MenuPage() {
                 <div className="mb-2.5 flex items-center justify-between gap-3">
                   <h2
                     className={cx(
-                      "font-display text-[17px] font-semibold",
+                      "min-w-0 break-words font-display text-[17px] font-semibold",
                       !category.isVisible && "text-faint line-through",
                     )}
                   >
                     {category.name}
                   </h2>
-                  <div className="flex items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      size="sm"
+                      aria-label={`Add a dish to ${category.name}`}
+                      onClick={() => addDish(category.id)}
+                    >
+                      Add a dish
+                    </Button>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -375,18 +395,6 @@ export default function MenuPage() {
                     </ul>
                   </SortableContext>
                 </DndContext>
-
-                <Button
-                  size="sm"
-                  className="mt-2.5"
-                  onClick={() => {
-                    setDraft(emptyDraft(category.id));
-                    setDraftIsNew(true);
-                    setSheetError(null);
-                  }}
-                >
-                  Add a dish to {category.name}
-                </Button>
               </section>
             ))}
 

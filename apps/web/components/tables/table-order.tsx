@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PAYMENT_MODE_LABEL, canRoleSetStatus, formatMoney, type PrintProblem } from "@menu/shared";
 import { api } from "@/lib/api-client";
 import { nextActionFor, statusLabel } from "@/lib/board-actions";
@@ -22,6 +22,7 @@ export function TableOrder({
   businessId,
   title,
   canAdd,
+  occupied,
   orders,
   currency,
   desk,
@@ -36,6 +37,8 @@ export function TableOrder({
   title: string;
   /** Paused tables take no orders, and a paid parcel no more dishes. */
   canAdd: boolean;
+  /** How long the table has been taken: "42 min". */
+  occupied?: string;
   /** Null while nobody has answered yet. */
   orders: Order[] | null;
   currency: string;
@@ -51,7 +54,10 @@ export function TableOrder({
     <Sheet label={`Current order for ${title.replace(/^[TP]/, (c) => c.toLowerCase())}`} onClose={onClose} className="sm:max-w-[600px]">
       <SheetGrabber />
       <header className="flex items-center justify-between gap-3 border-b border-line px-5 pb-3 pt-3 sm:pt-4">
-        <h2 className="min-w-0 truncate font-display text-[18px] font-semibold text-ink">{title}</h2>
+        <div className="min-w-0">
+          <h2 className="truncate font-display text-[18px] font-semibold text-ink">{title}</h2>
+          {occupied && <p className="tnum text-[13px] text-muted">Occupied · {occupied}</p>}
+        </div>
         <span className="flex gap-2">
           {canAdd && (
             <Button size="sm" onClick={onAdd}>
@@ -83,6 +89,7 @@ export function TableOrder({
               machines={machines}
               problems={problems}
               onReprint={onReprint}
+              onBilled={onClose}
             />
           ))
         )}
@@ -99,6 +106,7 @@ function OrderDetails({
   machines,
   problems,
   onReprint,
+  onBilled,
 }: {
   businessId: string;
   order: Order;
@@ -107,7 +115,23 @@ function OrderDetails({
   machines: number;
   problems: PrintProblem[];
   onReprint: (order: Order, round: Order["rounds"][number]) => void;
+  onBilled: () => void;
 }) {
+  // Shut by hand while the bill was on its way, and perhaps another table opened.
+  const showing = useRef(true);
+  useEffect(() => {
+    showing.current = true;
+    return () => {
+      showing.current = false;
+    };
+  }, []);
+
+  async function billAndClose() {
+    const sent = await desk.printBill(order);
+    // One that failed leaves the window up to try again from.
+    if (sent && showing.current) onBilled();
+  }
+
   // An emptied round of a served order has nothing left to say.
   const rounds = [...order.rounds].filter((r) => r.items.length > 0).sort((a, b) => a.seq - b.seq);
   const working = desk.busy !== null && desk.busy.startsWith(order.id);
@@ -216,9 +240,9 @@ function OrderDetails({
           <Button
             loading={desk.busy === `${order.id}:bill`}
             disabled={working}
-            onClick={() => void desk.printBill(order)}
+            onClick={() => void billAndClose()}
           >
-            Bill
+            Bill and close
           </Button>
           <Button
             variant="ghost"
